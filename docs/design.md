@@ -1,5 +1,7 @@
 # Design: awareness-canvas
 
+> **Updated 2026-12-29.** The canvas now starts as an ordinary web site with one page, [approvals](page-one-approvals.md), that talks to Awareness directly with no AI in between. Next come expired entries and trash, your agents, then browse and export. The chat panel and AI-made widgets described below come after that. Where this document says everything goes through the AI, that now applies only to those widgets.
+
 ## Vision
 
 A canvas OS for Awareness data, where the AI is the app builder. The user has a chat panel and a spatial canvas. They describe what they want to see, the AI generates it, and it lands on the canvas as a persistent, interactive widget.
@@ -39,12 +41,12 @@ These prove the fundamental architecture: UI components can read and write Aware
 
 ### Key decisions
 
-**The AI is the API layer.** Widgets don't call Awareness directly. They go through Claude, which calls MCP tools. This means:
-- No REST API needed on the Awareness server
+**For AI-made widgets, the AI is the API layer.** The site's own pages call Awareness directly, because an approval can't pass through the thing it checks. Widgets don't call Awareness directly. They go through Claude, which calls MCP tools. This means:
+- No REST API needed for widgets (the site's own pages use a small one)
 - The AI can interpret, filter, and transform data before rendering
 - Every widget interaction is contextual — the AI knows what the user asked for
 
-**Widgets are sandboxed.** AI-generated JSX runs in an iframe sandbox. Widgets can't access the parent page, local storage, or other widgets directly. Communication happens through a postMessage protocol.
+**Widgets are sandboxed.** AI-generated JSX runs in an iframe sandbox. Widgets can't access the parent page, local storage, or other widgets directly. Communication happens through a postMessage protocol. They're served from a different address than the site's own pages, so a widget can never use the person's sign-in or passkey.
 
 **Layout persists.** Widget positions, sizes, and component code are saved. Options:
 - Local storage (simplest, single device)
@@ -122,6 +124,11 @@ Widgets run in sandboxed iframes. Communication via `postMessage`:
 
 ## Phasing
 
+### Phase 0: The site
+- Page one: [approvals](page-one-approvals.md)
+- Then expired entries and trash, your agents, browse and export
+- No AI and no Anthropic API key needed
+
 ### Phase 1: Static canvas
 - Chat panel + Anthropic API integration
 - Pre-built core widgets (briefing, knowledge explorer)
@@ -156,7 +163,7 @@ Widgets run in sandboxed iframes. Communication via `postMessage`:
 
 4. **Widget versioning**: If the AI generates a widget and the user keeps it, does it break when the Awareness schema evolves? Pin widget code to a version?
 
-5. **Direct REST alternative**: For core widgets that always show the same data, should we add a thin REST API to Awareness to avoid the AI round-trip? Or is the consistency of "everything goes through the AI" more valuable than the performance gain?
+5. **Direct REST alternative** (answered 2026-12-29 for the site's own pages: yes, a small API; still open for core widgets): For core widgets that always show the same data, should we add a thin REST API to Awareness to avoid the AI round-trip? Or is the consistency of "everything goes through the AI" more valuable than the performance gain?
 
 ---
 

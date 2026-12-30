@@ -1,0 +1,189 @@
+# Page one: approvals
+
+**Status:** draft for Chris's review, 2026-12-29. Nothing here is built.
+
+## What it's for
+
+Agents write to Awareness on your behalf. Almost everything they do can be undone, so it should just happen. A few things can't be undone, and for those a person has to say yes.
+
+That yes can't come through the agent. An agent can misunderstand a request, be tricked by text it read, or describe the action wrongly. So Awareness needs one place where it speaks to you directly: a page of our own that says, in the server's words, what is about to happen, and that only you can approve.
+
+This page is the first piece of awareness-canvas.
+
+**It works if:**
+- from a phone, someone who has already set up gets from the notification to "done" in under 30 seconds;
+- an agent holding every key and sign-in it normally has can't approve anything;
+- the page never asks about something that could have been undone.
+
+## What you see
+
+```
+  Awareness                                   Chris  ⚙
+
+  1 thing needs your approval
+
+  ┌──────────────────────────────────────────────────┐
+  │  Delete 3 entries for good                       │
+  │                                                  │
+  │  Asked by   dev-laptop, today at 2:14 PM         │
+  │  Undo       Not possible. Backups keep a copy    │
+  │             until they expire.                   │
+  │  Expires    tomorrow at 2:14 PM                  │
+  │                                                  │
+  │  The entries, as your agents wrote them:         │
+  │   • "Old router settings"           Mar 3        │
+  │   • "Draft packing list"            May 19       │
+  │   • "Test note"                     Jun 2        │
+  │                              Read them in full ▸ │
+  │                                                  │
+  │  [ Don't delete ]        [ Approve with passkey ]│
+  └──────────────────────────────────────────────────┘
+
+  Earlier: 2 approved, 1 declined ▸
+```
+
+With nothing waiting it says "Nothing needs your approval", and that's all.
+
+The server writes every line except the entry titles. Those come from agents, so they're shown as quotes, as plain text, with hidden characters made visible.
+
+## How it goes
+
+1. You ask an agent to delete something for good. The agent asks Awareness.
+2. Awareness records exactly which entries, deletes nothing, and gives the agent a link for you. The agent can't choose the wording on the page.
+3. Your phone buzzes, if you've turned that on. The link in the chat works too.
+4. You open the page, read what will happen, and touch the fingerprint reader (or use your face or device PIN).
+5. Awareness deletes exactly those entries. The agent can check the result.
+
+"Not now" needs no button: a request left alone expires after 24 hours and nothing happens. If any of the entries changes after the request was made, the request is canceled and has to be made again.
+
+## What needs approval
+
+At first, only what can't be undone:
+
+| Action | Needs the page? |
+|---|---|
+| Save, change, move to trash, restore | No. It can be undone |
+| Delete entries from the trash for good | **Yes** |
+| Turn on automatic removal of old entries | **Yes** |
+| Delete the whole account (later) | **Yes** |
+| Give a new agent access, or share data (later) | **Yes** |
+
+The first two "yes" rows are part of the safe-deletion work, which Chris hasn't approved for building yet. The page can be built and tested with a harmless test request before then.
+
+## Signing in, and the passkey
+
+These are two separate things:
+
+- **Signing in** says whose page this is. It uses the same account as today (WorkOS, or whichever OpenID Connect provider a self-hosted server uses). It lets you see what's waiting and decline it.
+- **The passkey** says yes. It's asked for every time, for that one request.
+
+### Three ways to do the passkey
+
+| | How | Good | Not so good |
+|---|---|---|---|
+| **A. Awareness checks the passkey itself** (recommended) | The browser's standard passkey support, checked by our server | Always a fingerprint, face or PIN. Tied to the one request being approved. Works with any sign-in provider, so self-hosted servers get it too. No fee | We store the public half of each passkey, and we handle lost ones |
+| **B. WorkOS asks you to sign in again** | Their "fresh sign-in" feature | Least code | It repeats the way you first signed in. For someone who used Google or an emailed code, that's no passkey. It proves you signed in recently, not what you approved. WorkOS only |
+| **C. Turn on passkeys at WorkOS** | Passkeys as a way to sign in | WorkOS stores them | Same limits as B, and WorkOS advises a custom domain first, listed at $99 a month |
+
+A is the only one where the "yes" belongs to one exact request.
+
+### Setting up, and losing, a passkey
+
+- **First passkey:** right after a fresh sign-in, on the page. Awareness then tells you in your next briefing, and by notification if that's on.
+- **More passkeys:** need approval with one you already have. The page suggests adding a second. Many phones and password managers copy passkeys to your other devices anyway.
+- **All lost:** for the beta, the person running the server resets it with a command, after checking it's really you. Self-service recovery comes later, with a waiting period and notices, because recovery is the usual way around a strong lock.
+
+### What stops an agent
+
+- An agent's keys and tokens are refused by the page and everything behind it. Only a browser sign-in made on the site counts.
+- Agents have no tool that approves, adds a passkey or changes notification settings.
+- Each passkey check is made for one request, works once and lasts five minutes.
+- **What this can't stop:** something that fully controls your computer and browser while you're setting up your first passkey, or that shows you a false screen while you approve. The first-passkey notice is there so you'd find out.
+
+## Notifications with ntfy
+
+An approval nobody sees just expires, so the page needs a way to reach you. [ntfy](https://ntfy.sh) is a free, open source notification service with Android and iPhone apps and no account needed.
+
+**What it sends:** "Awareness: something needs your approval", and tapping it opens the page. It never names entries, agents or counts. ntfy.sh keeps messages for about 12 hours (longer in its backups), and they can also pass through Google's and Apple's notification services.
+
+**It never carries an Approve button.** Anyone who learns the address (ntfy calls it a "topic") can read its messages or send fake ones. A fake can't do harm here: a passkey only works on our real page.
+
+**Setting it up:** on the page, choose "Send to my phone". Awareness makes up a long random topic, shows it as a QR code, and sends a test. It's off until you turn it on, and agents can't see or change it.
+
+**Limits to plan for:**
+- ntfy.sh allows 250 messages a day per sender, and our whole server counts as one sender. That's fine for the first 10 people with approvals only. Beyond that we need a paid ntfy account or our own ntfy server.
+- At first the server only sends to ntfy.sh, or to an ntfy server its operator has listed. Letting users enter any address would let them point our server at machines it shouldn't reach.
+- If a notification fails, the request is still on the page and in the briefing. ntfy is the doorbell, not the record.
+
+### What it opens up
+
+The same doorbell can later deliver what Awareness has always described: a critical alert, or a reminder coming due, reaching you without opening a chat. That's [#219](https://github.com/cmeans/mcp-awareness/issues/219) and part of [#330](https://github.com/cmeans/mcp-awareness/issues/330). It needs something this page doesn't: the server noticing by itself, since today it works things out when an agent asks. The rule stays "the product is silence": critical alerts and reminders you set, nothing else, unless you ask for more.
+
+Order: approvals first, then critical alerts, then reminders.
+
+## What gets built
+
+**In mcp-awareness (the server):**
+- Requests: made by an agent's tool, and approved, declined, expired or canceled. Approving and doing the action happen in one database transaction.
+- Browser sign-in. The server does the exchange with the sign-in provider and gives the browser only a protected cookie, never a token.
+- Passkeys, using the open source Python library `webauthn` (BSD license).
+- The ntfy sender.
+- A small web API, only what the page uses:
+
+| Call | Does |
+|---|---|
+| `GET /site/me` | Who's signed in, and whether a passkey is set up |
+| `GET /site/requests`, `GET /site/requests/{id}` | What's waiting, and the details |
+| `POST /site/requests/{id}/challenge`, `.../approve`, `.../decline` | The passkey check, yes, no |
+| `GET, POST, DELETE /site/passkeys` | List, add, remove |
+| `GET, PUT /site/notifications`, `POST .../test` | ntfy settings |
+| `/site/signin`, `/site/callback`, `/site/signout` | Signing in and out |
+
+This is separate from the REST API for scripts in [#307](https://github.com/cmeans/mcp-awareness/issues/307). That one accepts agent keys, and this one must never.
+
+**In awareness-canvas (the page):** React, Vite and Tailwind, as decided in April. It's a static build that the server hands out from the same address as the API, so there's no second service to run. Zustand waits until there's more than one page.
+
+**What's kept afterwards:** who asked, who approved, when, and the ids of what was removed. Never the titles or text. The ids matter: after restoring an old backup, they're how we remove the same entries again.
+
+**If the site isn't set up** on a self-hosted server, nothing can be deleted for good through an agent. The operator's command line still works.
+
+## Its address
+
+The page needs its own address, and passkeys belong to it permanently: change it, and everyone sets up again.
+
+Proposal: **`my.mcpawareness.com`**, for this page and the ones after it (expired and trash, your agents, browse and export). Widgets written by an AI, when they come, get a different address, so they can never use your sign-in or your passkey.
+
+## Order of work
+
+Each step is its own pull request, off until switched on.
+
+1. **Try it out** (throwaway): sign in, add a passkey and approve a dummy request, on a phone and a laptop. This answers the open checks below.
+2. Server: requests, with the harmless test request only.
+3. Server: browser sign-in.
+4. Server: passkeys.
+5. The page itself.
+6. ntfy.
+7. Connect "delete for good", once safe deletion is approved.
+
+**Chris's part:** add the site as an application in WorkOS, and add the new address in Cloudflare. I'd write out both, step by step.
+
+## Not in page one
+
+Browsing or searching entries, trash and expired entries, managing agents, chat, windows, widgets, email and text messages, and approvals by more than one person.
+
+## Still to check, in step 1
+
+- Whether WorkOS honors a forced fresh sign-in through its standard OpenID Connect route. Its documentation describes it for its own route. If not, we use that route for the first passkey only.
+- That a sign-in on the site finds the same Awareness user as the same person's sign-in from a chat app.
+- Passkeys on the phones and browsers the first testers use.
+- How long our backups are kept, so the page can say so.
+
+## Decisions for Chris
+
+1. **Awareness checks the passkey itself** (option A)?
+2. **The address:** `my.mcpawareness.com`?
+3. **ntfy.sh to begin with,** and our own ntfy server or a paid account when we outgrow it?
+
+## Sources
+
+Read 2026-12-29: WorkOS on [step-up sign-in](https://workos.com/blog/step-up-authentication), [passkeys](https://workos.com/docs/authkit/passkeys), [Connect applications](https://workos.com/docs/authkit/connect/oauth) and [pricing](https://workos.com/pricing); the [WebAuthn standard](https://www.w3.org/TR/webauthn-3/); [py_webauthn](https://github.com/duo-labs/py_webauthn); ntfy on [publishing and limits](https://docs.ntfy.sh/publish/) and [privacy](https://docs.ntfy.sh/privacy/).
