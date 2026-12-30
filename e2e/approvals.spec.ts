@@ -81,6 +81,13 @@ const states: Record<string, (page: Page) => Promise<void>> = {
     await approve(page, '000000')
     await expect(page.getByRole('alert')).toContainText('4 tries left')
   },
+  'code already used': async (page) => {
+    await open(page, 'one')
+    await approve(page, '654321')
+    await expect(page.getByRole('alert')).toContainText(
+      'already used that code',
+    )
+  },
   'answer lost': async (page) => {
     await open(page, 'lost')
     await approve(page)
@@ -158,6 +165,23 @@ test('clears a wrong code, says how many tries are left, then stops', async ({
   await expect(button(page, 'Approve')).toHaveCount(0)
   await button(page, 'Decline').click()
   await expect(page.getByText('Declined: nothing happened')).toBeVisible()
+})
+
+test('a code that was already used costs no try', async ({ page }) => {
+  await open(page, 'one')
+  await approve(page, '000000')
+  await expect(page.getByRole('alert')).toContainText('4 tries left')
+  await approve(page, '654321')
+  await expect(page.getByRole('alert')).toHaveText(
+    'You’ve already used that code, and each one works once. Your app shows a new one within 30 seconds.',
+  )
+  await expect(codeBox(page)).toHaveValue('')
+  await expect(codeBox(page)).toBeFocused()
+  await expect(codeBox(page)).toHaveAttribute('aria-invalid', 'true')
+  await approve(page, '000000')
+  await expect(page.getByRole('alert')).toContainText('3 tries left')
+  await approve(page)
+  await expect(heading(page, 'Approved Test request')).toBeFocused()
 })
 
 test('asks for a code before sending anything', async ({ page }) => {

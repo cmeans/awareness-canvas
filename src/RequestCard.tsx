@@ -14,7 +14,7 @@ import { outcome } from './outcome.ts'
 import { button, card, link, mainButton } from './styles.ts'
 import { when } from './when.ts'
 import { Who } from './Who.tsx'
-import { isEmptyCode, wrongCode } from './wrongCode.ts'
+import { isEmptyCode, usedCode, wrongCode } from './wrongCode.ts'
 
 type Problem = { text: string; withCode?: boolean }
 
@@ -128,6 +128,10 @@ export function RequestCard({
       case 'not_found':
         setTakeFocus(true)
         onChange({ ...request, state: 'gone' })
+        return
+      case 'code_used':
+        setProblem({ text: usedCode, withCode: true })
+        input.current?.focus()
         return
       case 'wrong_code':
         setProblem({ text: wrongCode(backup, error.triesLeft), withCode: true })

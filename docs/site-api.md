@@ -112,7 +112,8 @@ Some replies don't have this body: a refused `Origin`, an unknown address or met
 | `setup_ended` | 409 | `confirm` came with no setup started, or too late. Not a wrong try | |
 | `codes_unreadable` | 409 | The server's key for codes was changed or lost, so none can work. Whoever runs the server has to reset them. Any call with a code can get this | |
 | `bad_request` | 400 | A list call without a valid `state`, `limit` (at most 100) or `offset`, or a body that didn't arrive whole | |
-| `wrong_code` | 403 | The code didn't match, or was used before. An empty one isn't counted | `tries_left` |
+| `wrong_code` | 403 | The code didn't match, or was used before (but see `code_used`). An empty one isn't counted | `tries_left` |
+| `code_used` | 403 | The code from the app is right, but it's the one this person used last, and each works once. From `approve`, `setup` and `backup`. Not a wrong try, and it doesn't clear the count of wrong ones. An older code is a `wrong_code` | |
 | `locked` | 429 | Five wrong codes in a row | `until` |
 | `not_found` | 404 | This person has no such request | |
 | `not_waiting` | 409 | Already answered, canceled or expired | `request`, as it is now |

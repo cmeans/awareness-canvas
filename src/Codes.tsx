@@ -22,7 +22,7 @@ import { CodeField } from './CodeField.tsx'
 import { QrCode } from './QrCode.tsx'
 import { button, card, link, mainButton } from './styles.ts'
 import { when } from './when.ts'
-import { isEmptyCode, wrongCode } from './wrongCode.ts'
+import { isEmptyCode, usedCode, wrongCode } from './wrongCode.ts'
 
 type Step =
   | { at: 'start' }
@@ -436,6 +436,10 @@ function CodeForm({
         setProblem({
           text: 'There were too many wrong codes, so codes don’t work for up to 15 minutes. Try again later.',
         })
+        return
+      case 'code_used':
+        setProblem({ text: usedCode, withCode: true })
+        input.current?.focus()
         return
       case 'wrong_code':
         setProblem({ text: wrongCode(backup, error.triesLeft), withCode: true })

@@ -66,6 +66,13 @@ const states: Record<string, (page: Page) => Promise<void>> = {
     await finish(page, '000000')
     await expect(page.getByRole('alert')).toContainText('4 tries left')
   },
+  'code already used': async (page) => {
+    await open(page, 'one')
+    await makeBackup(page, '654321')
+    await expect(
+      section(page, 'Make new backup codes').getByRole('alert'),
+    ).toContainText('already used that code')
+  },
   'old sign-in': async (page) => {
     await open(page, 'no-codes-stale')
     await button(page, 'Start').click()
@@ -228,6 +235,9 @@ test('codes set up meanwhile in another tab cost no try', async ({ page }) => {
   await expect(heading(page, 'Your codes')).toBeFocused()
   await makeBackup(page, '000000')
   await expect(page.getByText('4 tries left')).toBeVisible()
+  await expect(
+    page.getByLabel('Code from your authenticator app'),
+  ).toHaveAttribute('aria-invalid', 'true')
 })
 
 for (const [reply, says] of [
@@ -366,6 +376,30 @@ test('an ended sign-in comes back here too', async ({ page }) => {
   await page.getByRole('link', { name: 'Sign in' }).click()
   await expect(page).toHaveURL(/\/\?codes$/)
 })
+
+for (const [form, label, action] of [
+  ['Use another app or phone', 'Code from your old app', 'Start'],
+  [
+    'Make new backup codes',
+    'Code from your authenticator app',
+    'Make new ones',
+  ],
+] as const) {
+  test(`${form}: a code that was already used asks for the next one`, async ({
+    page,
+  }) => {
+    await open(page, 'one')
+    const box = section(page, form).getByLabel(label)
+    await box.fill('654321')
+    await section(page, form).getByRole('button', { name: action }).click()
+    await expect(section(page, form).getByRole('alert')).toContainText(
+      'You’ve already used that code',
+    )
+    await expect(box).toHaveValue('')
+    await expect(box).toBeFocused()
+    await expect(box).toHaveAttribute('aria-invalid', 'true')
+  })
+}
 
 test('five wrong codes stop it', async ({ page }) => {
   await open(page, 'one')

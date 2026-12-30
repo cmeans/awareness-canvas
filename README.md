@@ -40,7 +40,7 @@ npm ci
 npm run dev
 ```
 
-The page then talks to a made-up server on your own computer (`fake/api.ts`). Add `/site/fake` to the address to choose what the page finds: a destructive request, no codes set up, a server that's down, and so on. The code is always `123456`.
+The page then talks to a made-up server on your own computer (`fake/api.ts`). Add `/site/fake` to the address to choose what the page finds: a destructive request, no codes set up, a server that's down, and so on. The code is always `123456`, and `654321` is one that was already used.
 
 [CLAUDE.md](CLAUDE.md) lists the other commands and the rules for the page. [docs/site-api.md](docs/site-api.md) describes how the page talks to the server.
 

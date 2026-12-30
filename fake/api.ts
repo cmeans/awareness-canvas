@@ -386,6 +386,13 @@ function checkCode(world: World, code: string, confirming = false) {
     world.triesLeft = 5
     return
   }
+  // As if it was used a moment ago. A new app has no used codes yet.
+  if (!confirming && code.replace(/[\s-]/g, '') === '654321')
+    throw new Refusal(
+      403,
+      'code_used',
+      'That code was already used. Wait for the next one.',
+    )
   if (code.replace(/[\s-]/g, '') === '')
     throw new Refusal(403, 'wrong_code', 'Type a code.', {
       tries_left: world.triesLeft,
@@ -430,7 +437,7 @@ function menu(): string {
   return `<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width"><title>Fake server</title>
 <h1>What should the page find?</h1>
-<p>Everything here is made up. The code is 123456, or the backup code ABCD-1234.</p>
+<p>Everything here is made up. The code is 123456, or the backup code ABCD-1234. 654321 is a code that was already used.</p>
 <ul>${items.join('')}</ul></html>`
 }
 
