@@ -100,6 +100,13 @@ A is the only one where the "yes" belongs to one exact request.
 
 - **If you die or can't act:** someone you trust needs a way in that doesn't depend on knowing how Awareness works. With the passkey in a password file they can already open, and a note there saying what it's for, they have one. Your sign-in account needs to be in there too. The setup page suggests this. A proper "someone I trust" feature is for later, and the person running the server needs a stand-in as well, because they're the one who resets lost passkeys.
 
+**What the first try taught us** (2026-12-29, Firefox and KeePassXC on Linux). An experienced user got stuck adding a passkey, and had also forgotten one made nine months earlier for another site, whose other half turned out to be missing. So the page has to:
+- say what's about to happen before the browser's own message appears, and what to do if it says "Touch your security key" and you don't have one: cancel it, and check that your password app is connected and has passkeys turned on;
+- list each passkey with a name, the app it was saved in, when it was added and when it was last used;
+- offer a quick "test my passkey", so a missing one is found before it's needed, and suggest a second one as a backup.
+
+Setting up has to work for people who have never heard of a passkey. If the first testers get stuck here too, we need an easier way to approve before the beta grows.
+
 ### What stops an agent
 
 - An agent's keys and tokens are refused by the page and everything behind it. Only a browser sign-in made on the site counts.
