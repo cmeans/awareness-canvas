@@ -23,6 +23,7 @@ This page is the first piece of awareness-canvas.
   1 thing needs your approval
 
   ┌──────────────────────────────────────────────────┐
+  │  ⚠ DESTRUCTIVE: this can't be undone             │
   │  Delete 3 entries for good                       │
   │                                                  │
   │  Asked by   dev-laptop, today at 2:14 PM         │
@@ -43,6 +44,13 @@ This page is the first piece of awareness-canvas.
 ```
 
 With nothing waiting it says "Nothing needs your approval", and that's all.
+
+Every request says at the top whether it's destructive, in words as well as color:
+
+- **Destructive: this can't be undone.** It removes data for good, now or later (turning on automatic removal counts).
+- **Not destructive: nothing is deleted.** For example, giving a new agent access. The page still says what it allows and how to take it back.
+
+The server decides which one from the kind of action. The agent can't set or soften it, and an action nobody has classified shows as destructive.
 
 The server writes every line except the entry titles. Those come from agents, so they're shown as quotes, as plain text, with hidden characters made visible.
 
@@ -104,7 +112,12 @@ A is the only one where the "yes" belongs to one exact request.
 
 An approval nobody sees just expires, so the page needs a way to reach you. [ntfy](https://ntfy.sh) is a free, open source notification service with Android and iPhone apps and no account needed.
 
-**What it sends:** "Awareness: something needs your approval", and tapping it opens the page. It never names entries, agents or counts. ntfy.sh keeps messages for about 12 hours (longer in its backups), and they can also pass through Google's and Apple's notification services.
+**What it sends:** one of two messages, and tapping it opens the page:
+
+- "Awareness: a **destructive** action needs your approval. It can't be undone."
+- "Awareness: an action needs your approval. It's not destructive."
+
+The server picks the message, by the same rule as the page. It never names entries, agents or counts. If a message and the page disagree, the page is right. ntfy.sh keeps messages for about 12 hours (longer in its backups), and they can also pass through Google's and Apple's notification services.
 
 **It never carries an Approve button.** The notification is only a pointer to the page.
 
