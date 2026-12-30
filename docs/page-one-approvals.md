@@ -45,12 +45,9 @@ This page is the first piece of awareness-canvas.
 
 With nothing waiting it says "Nothing needs your approval", and that's all.
 
-Every request says at the top whether it's destructive, in words as well as color:
+A destructive request says so at the top, in words as well as color: **"Destructive: this can't be undone."** That covers anything that removes data for good, now or later, so turning on automatic removal counts. Other requests carry no label. They say what they allow and how to take it back.
 
-- **Destructive: this can't be undone.** It removes data for good, now or later (turning on automatic removal counts).
-- **Not destructive: nothing is deleted.** For example, giving a new agent access. The page still says what it allows and how to take it back.
-
-The server decides which one from the kind of action. The agent can't set or soften it, and an action nobody has classified shows as destructive.
+The server decides from the kind of action. The agent can't remove or soften the label, and an action nobody has classified shows as destructive.
 
 The server writes every line except the entry titles. Those come from agents, so they're shown as quotes, as plain text, with hidden characters made visible.
 
@@ -115,7 +112,7 @@ An approval nobody sees just expires, so the page needs a way to reach you. [ntf
 **What it sends:** one of two messages, and tapping it opens the page:
 
 - "Awareness: a **destructive** action needs your approval. It can't be undone."
-- "Awareness: an action needs your approval. It's not destructive."
+- "Awareness: an action needs your approval."
 
 The server picks the message, by the same rule as the page. It never names entries, agents or counts. If a message and the page disagree, the page is right. It goes through our own server, not the public ntfy.sh.
 
@@ -207,7 +204,7 @@ Browsing or searching entries, trash and expired entries, managing agents, chat,
 1. Awareness checks the passkey itself (option A).
 2. The address is `my.mcpawareness.com`.
 3. We host our own ntfy server.
-4. The page and the notification both say whether an action is destructive.
+4. The page and the notification both say when an action is destructive, and say nothing when it isn't.
 
 ## Sources
 
