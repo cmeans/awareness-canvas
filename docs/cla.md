@@ -6,12 +6,8 @@ Everyone who contributes agrees to the [Contributor License Agreement](../CLA.md
 
 - **The text** is [CLA.md](../CLA.md). CLA assistant reads a copy in a public Gist of the maintainer's, so change both together. A changed Gist asks everyone to sign again.
 - **Signatures** are kept by CLA assistant. The maintainer sees and exports them there.
-- **Who doesn't sign:** the maintainer and the project's bots, listed in CLA assistant's settings for this repository.
+- **Who signs:** everyone who wrote a commit in the pull request, not only the person who opened it.
+- **Who doesn't:** the maintainer and the project's bots. CLA assistant's settings for this repository list them.
+- **If you've signed and the check still waits:** your commits probably use an email address that isn't on your GitHub account. [Add it to your account](https://github.com/settings/emails), or change the commits.
 
-## Bots, and pull requests that change workflows
-
-CLA assistant can't read a pull request that changes `.github/workflows/`, so it never reports on one. For the bots in `.github/cla-bot-allowlist`, `.github/workflows/cla-bot-bypass.yml` reports `license/cla` instead. It runs from `main`, so a pull request can't add its own author to the list.
-
-- To add or remove a bot, change that file and CLA assistant's settings.
-- GitHub blocks this kind of workflow by default in public repositories. The repository's Actions policy has to allow `pull_request_target` for it.
-- Another workflow could report `license/cla` too. Look closely at any pull request that adds or changes one.
+mcp-awareness also has a workflow that reports `license/cla` for bots. It isn't needed here: it was for pull requests that change workflows, which CLA assistant now handles.

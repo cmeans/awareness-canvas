@@ -56,7 +56,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Contributors sign a short [agreement](CL
 
 ## License
 
-[AGPL-3.0-or-later](LICENSE). The licenses of the fonts and packages in the page are in `dist/licenses/` after a build.
+[AGPL-3.0-or-later](LICENSE). The project is also offered under a separate commercial license, for organizations that can't use software under the AGPL. The licenses of the fonts and packages in the page are in `dist/licenses/` after a build.
 
 ---
 
