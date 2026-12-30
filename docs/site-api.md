@@ -101,7 +101,7 @@ A 4xx or 5xx status, with:
 
 The page chooses its words by `code`, and shows `message` for one it doesn't know.
 
-Some replies don't have this body: a refused `Origin`, an unknown address or method, and the pages the server shows itself when signing in or out goes wrong. The page treats any reply without it as a general failure.
+Some replies don't have this body: a refused `Origin`, an unknown address or method, and the pages the server shows itself when signing in or out goes wrong. The page treats any reply without it as a general failure, except a 404 that isn't JSON on `/site/codes/*`: then it says that the server can't work with codes.
 
 | `code` | Status | Means | Also has |
 |---|---|---|---|

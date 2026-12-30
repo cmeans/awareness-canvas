@@ -272,10 +272,36 @@ test('moving to another app, or stopping halfway', async ({ page }) => {
   await expect(listed(page)).toHaveCount(10)
 })
 
-test('a code of only hyphens counts as none', async ({ page }) => {
+test('a code of only hyphens counts as none, and isn’t sent', async ({
+  page,
+}) => {
+  let sent = 0
+  page.on('request', (request) => {
+    if (request.method() === 'POST') sent++
+  })
   await open(page, 'one')
+  await makeBackup(page, ' - ')
+  const form = section(page, 'Make new backup codes')
+  await expect(form.getByRole('alert')).toHaveText('Type a code first.')
+  await page.goto('/')
+  await page.getByLabel('Code from your authenticator app').fill('-')
+  await button(page, 'Approve').click()
+  await expect(page.getByText('Type a code first.')).toBeVisible()
+  expect(sent).toBe(0)
+})
+
+test('a server that finds no code in what was typed: the page says so', async ({
+  page,
+}) => {
+  await open(page, 'one')
+  await page.route('**/site/codes/setup', (route) =>
+    route.fulfill({
+      status: 409,
+      json: { error: { code: 'code_needed', message: 'x' } },
+    }),
+  )
   const form = section(page, 'Use another app or phone')
-  await form.getByLabel('Code from your old app').fill('-')
+  await form.getByLabel('Code from your old app').fill('.')
   await form.getByRole('button', { name: 'Start' }).click()
   await expect(form.getByRole('alert')).toHaveText('Type a code first.')
   await expect(form.getByLabel('Code from your old app')).toBeFocused()

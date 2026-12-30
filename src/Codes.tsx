@@ -22,7 +22,7 @@ import { CodeField } from './CodeField.tsx'
 import { QrCode } from './QrCode.tsx'
 import { button, card, link, mainButton } from './styles.ts'
 import { when } from './when.ts'
-import { wrongCode } from './wrongCode.ts'
+import { isEmptyCode, wrongCode } from './wrongCode.ts'
 
 type Step =
   | { at: 'start' }
@@ -360,7 +360,7 @@ function CodeForm({
     if (sendingRef.current) return
     const typed = code.trim()
     setCode('')
-    if (needsCode && !typed) {
+    if (needsCode && isEmptyCode(typed)) {
       setProblem({ text: 'Type a code first.', withCode: true })
       input.current?.focus()
       return
@@ -382,7 +382,7 @@ function CodeForm({
   function explain(error: unknown) {
     if (error instanceof NotOffered) {
       setProblem({
-        text: 'This server can’t work with codes yet. Ask whoever runs it to turn them on.',
+        text: 'This server can’t work with codes right now. Ask whoever runs it.',
       })
       return
     }
@@ -416,7 +416,6 @@ function CodeForm({
         // Set up meanwhile, in another tab or on another device
         onMe({ codesSetUp: true })
         if (needsCode) {
-          // Only spaces or hyphens were typed.
           setProblem({ text: 'Type a code first.', withCode: true })
           input.current?.focus()
         }

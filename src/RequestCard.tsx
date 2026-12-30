@@ -14,7 +14,7 @@ import { outcome } from './outcome.ts'
 import { button, card, link, mainButton } from './styles.ts'
 import { when } from './when.ts'
 import { Who } from './Who.tsx'
-import { wrongCode } from './wrongCode.ts'
+import { isEmptyCode, wrongCode } from './wrongCode.ts'
 
 type Problem = { text: string; withCode?: boolean }
 
@@ -147,7 +147,7 @@ export function RequestCard({
     if (sending.current) return
     const typed = code.trim()
     setCode('')
-    if (typed) void answer(() => approve(request.id, typed))
+    if (!isEmptyCode(typed)) void answer(() => approve(request.id, typed))
     else {
       setProblem({ text: 'Type a code first.', withCode: true })
       input.current?.focus()
