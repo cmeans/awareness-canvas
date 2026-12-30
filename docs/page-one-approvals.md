@@ -110,33 +110,33 @@ A is the only one where the "yes" belongs to one exact request.
 
 ## Notifications with ntfy
 
-An approval nobody sees just expires, so the page needs a way to reach you. [ntfy](https://ntfy.sh) is a free, open source notification service with Android and iPhone apps and no account needed.
+An approval nobody sees just expires, so the page needs a way to reach you. [ntfy](https://ntfy.sh) is a free, open source notification service with Android and iPhone apps. We run our own instance, so users don't need an ntfy account.
 
 **What it sends:** one of two messages, and tapping it opens the page:
 
 - "Awareness: a **destructive** action needs your approval. It can't be undone."
 - "Awareness: an action needs your approval. It's not destructive."
 
-The server picks the message, by the same rule as the page. It never names entries, agents or counts. If a message and the page disagree, the page is right. ntfy.sh keeps messages for about 12 hours (longer in its backups), and they can also pass through Google's and Apple's notification services.
+The server picks the message, by the same rule as the page. It never names entries, agents or counts. If a message and the page disagree, the page is right. It goes through our own server, not the public ntfy.sh.
 
 **It never carries an Approve button.** The notification is only a pointer to the page.
 
-**Could someone send a fake one?** Yes, if they learn your topic (ntfy's word for the address messages go to). It's long and random, so it can't be guessed, but it can leak: from a screenshot, a borrowed phone, or ntfy's own servers and logs.
+**Could someone send a fake one?** Not through our server: only Awareness is allowed to post there. Each person's messages go to a long random address (ntfy calls it a "topic") that can be read by whoever has it and written only by us. Someone could still send a message that looks like ours another way, such as a text or an email, so this is what a fake could do:
 
 | A fake notification could | What stops it, or doesn't |
 |---|---|
 | Get an approval through a copy of our page | It can't. A passkey made for our address doesn't work on any other |
 | Lead you to a false sign-in page | Possible, as with any phishing message. A stolen sign-in could show what's waiting and decline it. It couldn't approve, or add a passkey, because both need one you already have |
 | Reach someone who has no passkey yet | The weak moment: a stolen sign-in could add the first one. So notifications can be turned on only after a passkey is set up |
-| Bother you | Possible. "New topic" on the page gives you a fresh one, and the old one stops mattering |
-
-To shut fakes out properly, only our server may be allowed to send to the topic. ntfy supports that on a server of our own, or with a paid ntfy.sh account that reserves the topics. For the first 10 people the long random topic is enough, given the table above. We should lock sending before the beta grows, or before notifications say anything more than "open the page".
+| Let someone else read your messages | Only if your topic leaks, and all they'd learn is that something is waiting. "New topic" on the page gives you a fresh one |
 
 **Setting it up:** on the page, choose "Send to my phone". Awareness makes up a long random topic, shows it as a QR code, and sends a test. It's available once you have a passkey, and off until you turn it on, and agents can't see or change it.
 
 **Limits to plan for:**
-- ntfy.sh allows 250 messages a day per sender, and our whole server counts as one sender. That's fine for the first 10 people with approvals only. Beyond that we need a paid ntfy account or our own ntfy server.
-- At first the server only sends to ntfy.sh, or to an ntfy server its operator has listed. Letting users enter any address would let them point our server at machines it shouldn't reach.
+- **iPhones:** Apple only allows instant notifications through the app maker's own server. So our server tells ntfy.sh that a message is waiting, sending only its id and a scrambled form of the topic. The phone then fetches the message from us.
+- **Android:** with a server of our own, the app keeps a connection open to get messages at once, and shows a small permanent notification that can be hidden.
+- **One more public service to run:** its own address (`ntfy.mcpawareness.com`), updates and monitoring. It holds messages for hours, never entries, so there's nothing in it to back up except its settings.
+- **Self-hosted Awareness servers** set the ntfy server they want to use: their own, or ntfy.sh with the weaker protection that comes with it. It's a server setting, never a user's, so nobody can point our server at machines it shouldn't reach.
 - If a notification fails, the request is still on the page and in the briefing. ntfy is the doorbell, not the record.
 
 ### What it opens up
@@ -175,7 +175,7 @@ This is separate from the REST API for scripts in [#307](https://github.com/cmea
 
 The page needs its own address, and passkeys belong to it permanently: change it, and everyone sets up again.
 
-Proposal: **`my.mcpawareness.com`**, for this page and the ones after it (expired and trash, your agents, browse and export). Widgets written by an AI, when they come, get a different address, so they can never use your sign-in or your passkey.
+**`my.mcpawareness.com`**, for this page and the ones after it (expired and trash, your agents, browse and export). Widgets written by an AI, when they come, get a different address, so they can never use your sign-in or your passkey.
 
 ## Order of work
 
@@ -186,10 +186,10 @@ Each step is its own pull request, off until switched on.
 3. Server: browser sign-in.
 4. Server: passkeys.
 5. The page itself.
-6. ntfy.
+6. Our own ntfy server, and sending to it.
 7. Connect "delete for good", once safe deletion is approved.
 
-**Chris's part:** add the site as an application in WorkOS, and add the new address in Cloudflare. I'd write out both, step by step.
+**Chris's part:** add the site as an application in WorkOS, add the new addresses in Cloudflare, and deploy the ntfy server. I'd write out each, step by step.
 
 ## Not in page one
 
@@ -202,11 +202,12 @@ Browsing or searching entries, trash and expired entries, managing agents, chat,
 - Passkeys on the phones and browsers the first testers use.
 - How long our backups are kept, so the page can say so.
 
-## Decisions for Chris
+## Decided by Chris, 2026-12-29
 
-1. **Awareness checks the passkey itself** (option A)?
-2. **The address:** `my.mcpawareness.com`?
-3. **ntfy.sh to begin with,** then our own ntfy server or a paid account, where only we can send, before the beta grows past the first 10?
+1. Awareness checks the passkey itself (option A).
+2. The address is `my.mcpawareness.com`.
+3. We host our own ntfy server.
+4. The page and the notification both say whether an action is destructive.
 
 ## Sources
 
