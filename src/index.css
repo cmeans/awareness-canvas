@@ -1,0 +1,33 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 Chris Means */
+@import 'tailwindcss';
+@import '@fontsource-variable/outfit';
+@import '@fontsource-variable/jetbrains-mono';
+
+/* The dark colors come from mcpawareness.com, so the two look like one product. */
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#f4f7fb, #0a0c10);
+  --surface: light-dark(#ffffff, #12151c);
+  --line: light-dark(#cbd5e3, #2a3040);
+  --text: light-dark(#141a26, #e8ecf4);
+  --quiet: light-dark(#4b5568, #8892a8);
+  --accent: light-dark(#185fa5, #85b7eb);
+  --critical: light-dark(#b42318, #f87171);
+}
+
+@theme inline {
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-line: var(--line);
+  --color-text: var(--text);
+  --color-quiet: var(--quiet);
+  --color-accent: var(--accent);
+  --color-critical: var(--critical);
+  --font-sans: 'Outfit Variable', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+}
+
+body {
+  background: var(--page);
+  color: var(--text);
+}

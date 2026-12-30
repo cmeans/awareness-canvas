@@ -12,7 +12,7 @@ Over time, your canvas becomes your personalized dashboard — not because you c
 
 ## Status
 
-**Planning phase.** The first piece is a plain web page for approving things that can't be undone: see [docs/page-one-approvals.md](docs/page-one-approvals.md). The chat panel and canvas described here come later: see [docs/design.md](docs/design.md).
+**Just started.** The first piece is a plain web page for approving things that can't be undone: see [docs/page-one-approvals.md](docs/page-one-approvals.md). So far there's only an empty page to build it on. The chat panel and canvas described here come later: see [docs/design.md](docs/design.md).
 
 ## How it works
 
@@ -30,6 +30,17 @@ Over time, your canvas becomes your personalized dashboard — not because you c
 - **Widgets can be conversational.** "This chart looks wrong, filter out the test entries" and the AI regenerates it in place.
 - **Some core widgets ship pre-built** for zero-friction onboarding.
 
+## Working on it
+
+You need Node 22.12 or later.
+
+```bash
+npm ci
+npm run dev
+```
+
+[CLAUDE.md](CLAUDE.md) lists the other commands and the rules for the page. [docs/site-api.md](docs/site-api.md) describes how the page talks to the server.
+
 ## Relationship to mcp-awareness
 
 `mcp-awareness` is the store — knowledge, intentions, alerts, patterns. It speaks MCP.
@@ -38,7 +49,7 @@ Over time, your canvas becomes your personalized dashboard — not because you c
 
 ## License
 
-[AGPL-3.0-or-later](LICENSE)
+[AGPL-3.0-or-later](LICENSE). The licenses of the fonts and packages in the page are in `dist/licenses/` after a build.
 
 ---
 

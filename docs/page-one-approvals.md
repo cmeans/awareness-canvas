@@ -1,6 +1,6 @@
 # Page one: approvals
 
-**Status:** draft for Chris's review, 2026-12-29. Nothing here is built.
+**Status:** approved by Chris, 2026-12-30. Built so far: step 2 (requests on the server, in mcp-awareness, off by default), and an empty page to build step 5 on.
 
 ## What it's for
 

@@ -1,0 +1,47 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 Chris Means -->
+# CLAUDE.md
+
+Guidance for Claude Code when working in this repository.
+
+## What this is
+
+The web site for [mcp-awareness](https://github.com/cmeans/mcp-awareness), starting with one page where people approve things that can't be undone.
+
+- `docs/page-one-approvals.md` is the approved plan for that page. It wins over other documents.
+- `docs/site-api.md` is the contract with the server. The server side is built in mcp-awareness: agree on a change with its Dev session first. Never build a server here.
+- `docs/design.md` is the wider design. Only page one is being built.
+
+## Commands
+
+Node 22.12 or later; CI uses the version in `.nvmrc`.
+
+```bash
+npm ci
+npx playwright install chromium  # once, for the browser tests
+npm run dev                      # the page, reloading as you edit
+npm run lint                     # oxlint, and Prettier's formatting check
+npm run format                   # fix the formatting
+npm run typecheck
+npm test                         # unit tests: src/**/*.test.{ts,tsx}
+npm run test:browser             # build, then test the build in Chromium: e2e/
+npx playwright test -g "narrow"  # one browser test, on the last build
+```
+
+## Rules for the page
+
+- **Text from agents is data.** Show it as plain text, as a quote, with hidden and direction-changing characters made visible. Never as HTML or Markdown.
+- **The server says what a request does.** Show its `title`, `details` and `destructive` as they are. A request without `destructive` counts as destructive. Say so in words, not only color.
+- **Nothing from other addresses:** no CDNs, web fonts, analytics or error trackers. No inline scripts or styles. The browser tests run under the strict policy in `vite.config.ts`: fix the page, don't loosen the policy.
+- **Nothing kept in the browser:** no localStorage, sessionStorage or tokens. Clear a code after each try.
+- **For anyone, on a phone first:** plain words, and it works by keyboard and with a screen reader. Every new state gets an accessibility check in light and dark.
+- Colors and fonts are the tokens in `src/index.css`, which follow mcpawareness.com.
+- Add a package only when it clearly saves work. Pin exact versions. Packages can't run install scripts, and npm 11.10 or later refuses versions less than 7 days old (`.npmrc`): `npx npm@11 install <package>`.
+
+## Pull requests
+
+- One concern each. Title in the form `feat: ...`, `fix: ...`, `docs: ...`, `ci: ...` or `chore: ...`.
+- The body has a `## Summary` and a `## QA` checklist: what to do, and what should happen.
+- A test for every behavior, and the README when it no longer tells the truth.
+- Labels move by themselves (`.github/workflows/pr-labels*.yml`). Only the maintainer applies `QA Approved`, which the `QA Gate` check waits for.
+- `pr-labels.yml`, `pr-labels-ci.yml`, `qa-gate.yml` and `gitleaks.yml` come from mcp-awareness: fix a bug in both.
+- Source files, workflows and documents start with the `SPDX-License-Identifier` line the others have.
