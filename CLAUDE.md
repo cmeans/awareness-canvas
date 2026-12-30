@@ -23,7 +23,7 @@ npm run dev                      # the page, reloading as you edit, with the fak
 npm run lint                     # oxlint, and Prettier's formatting check
 npm run format                   # fix the formatting
 npm run typecheck
-npm test                         # unit tests: src/**/*.test.{ts,tsx}, and the label and gate workflows: .github/tests/ (needs jq)
+npm test                         # unit tests: src/**/*.test.{ts,tsx}, and the workflows: .github/tests/ (needs jq, and GNU find and tar)
 npm run test:browser             # build, then test the build in Chromium (CI adds WebKit): e2e/
 npx playwright test -g "narrow"  # one browser test, on the last build
 ```
@@ -40,7 +40,7 @@ npx playwright test -g "narrow"  # one browser test, on the last build
 
 ## Releases
 
-`docs/site-api.md` ("How a build reaches the server") has the steps. Only the maintainer pushes a `v*` tag and publishes a release.
+`docs/site-api.md` ("How a build reaches the server") has the steps. Dev may push the tag of a version the maintainer agreed to. Only the maintainer publishes the release.
 
 ## Pull requests
 

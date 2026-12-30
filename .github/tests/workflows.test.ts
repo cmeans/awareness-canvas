@@ -406,6 +406,14 @@ describe('release.yml', () => {
     expect(draft(start, sum)).toMatchObject({ ok: false, created: undefined })
   })
 
+  test('the job that can write runs nobody else’s code', () => {
+    const [, draftJob = ''] = workflow('release.yml').split('\n  draft:\n')
+    const uses = [...draftJob.matchAll(/uses: ([^@]+)@/g)].map(
+      ([, name]) => name,
+    )
+    expect(uses).toEqual(['actions/download-artifact'])
+  })
+
   test('checks the tag, and tests the build, before it packs it', () => {
     const runs = [...workflow('release.yml').matchAll(/^ .* run: (.*)$/gm)]
     expect(runs.map(([, command]) => command)).toEqual([

@@ -3,8 +3,9 @@
 # Pushing a tag such as v0.1.0 builds and tests that version of the page, and prepares its
 # GitHub Release as a draft with the build attached. Nobody else sees a draft: the
 # maintainer publishes it. The checks here catch mistakes. What stops a version from being
-# changed later is the repository's settings: only the maintainer can make, move or delete
-# a v* tag, and published releases are immutable. docs/site-api.md says how the build then reaches the server.
+# changed later is the repository's settings: published releases are immutable, and only the
+# maintainer can move or delete a v* tag. docs/site-api.md says how the build then reaches
+# the server.
 name: Release
 
 on:
