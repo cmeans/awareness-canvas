@@ -115,6 +115,7 @@ Some replies don't have this body: a refused `Origin`, an unknown address or met
 The server hands out this repo's build, plain files, from the same address.
 
 - `/` is the page. `/?request={id}` opens one request: notifications link to that. Anyone can write such a link, so the page takes only a well-formed id (a UUID) from it and shows "not found" for the rest.
+- `/?codes` is where codes and backup codes are set up. The page adds nothing else to the address.
 - The page loads nothing from other addresses and has no inline scripts or styles, so the server sends the `Content-Security-Policy` in [vite.config.ts](../vite.config.ts). The browser tests run under it.
 - Files under `/assets/` have a fingerprint in their names and can be cached for good. `index.html` can't.
 

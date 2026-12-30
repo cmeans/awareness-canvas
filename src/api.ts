@@ -88,6 +88,41 @@ export async function decline(id: string): Promise<ApprovalRequest> {
   return readRequest(await call(`${path(id)}/decline`, {}))
 }
 
+export type Setup = { secret: string; uri: string }
+
+/** Starts setting up an authenticator app. With codes already set up, it takes one. */
+export async function setUpCodes(code?: string): Promise<Setup> {
+  const { secret, uri } = await call(
+    '/site/codes/setup',
+    code === undefined ? {} : { code },
+  )
+  if (
+    typeof secret !== 'string' ||
+    typeof uri !== 'string' ||
+    !uri.startsWith('otpauth://totp/')
+  )
+    throw new NoAnswer()
+  return { secret, uri }
+}
+
+export const confirmCodes = (code: string) => backupCodes('confirm', code)
+export const newBackupCodes = (code: string) => backupCodes('backup', code)
+
+async function backupCodes(step: string, code: string): Promise<string[]> {
+  const { backup_codes: codes } = await call(`/site/codes/${step}`, { code })
+  if (
+    !Array.isArray(codes) ||
+    codes.length === 0 ||
+    !codes.every((one) => typeof one === 'string')
+  )
+    throw new NoAnswer()
+  return codes
+}
+
+/** Whether the address asks for the codes page. */
+export const asksForCodes = (search: string) =>
+  new URLSearchParams(search).has('codes')
+
 /** The request a link asks for. Anyone can write a link, so only a UUID counts. */
 export function linkedId(search: string): string | null {
   const id = new URLSearchParams(search).get('request')

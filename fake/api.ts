@@ -19,10 +19,17 @@ type World = {
   codesSetUp: boolean
   lockedUntil: string | null
   triesLeft: number
+  /** Setting up codes was started and not finished */
+  settingUp: boolean
   requests: Fields[]
   /** What goes wrong when a request is approved or declined */
   trouble?:
-    'lost' | 'action-failed' | 'elsewhere' | 'unavailable' | 'signed-out'
+    | 'lost'
+    | 'action-failed'
+    | 'elsewhere'
+    | 'unavailable'
+    | 'signed-out'
+    | 'stale'
   /** How many times the page is told the server is down before things work */
   silent: number
 }
@@ -124,6 +131,14 @@ const scenarios: Record<
     () => ({ requests: [request(47, { destructive: undefined })] }),
   ],
   'no-codes': ['Codes aren’t set up', () => ({ codesSetUp: false })],
+  'no-codes-lost': [
+    'Codes aren’t set up, and answers get lost on the way',
+    () => ({ codesSetUp: false, trouble: 'lost' }),
+  ],
+  'no-codes-stale': [
+    'Codes aren’t set up, and the sign-in is too old for it',
+    () => ({ codesSetUp: false, trouble: 'stale' }),
+  ],
   locked: ['Approvals are locked', () => ({ lockedUntil: minutes(15) })],
   'signed-out': ['Signed out', () => ({ signedIn: false })],
   'signed-out-later': [
@@ -151,6 +166,7 @@ function newWorld(scenario: string): World {
     codesSetUp: true,
     lockedUntil: null,
     triesLeft: 5,
+    settingUp: false,
     requests: [request(47), ...earlier],
     silent: 0,
     ...scenarios[scenario]?.[1](),
@@ -200,7 +216,11 @@ async function answer(req: IncomingMessage, res: ServerResponse) {
 
   if (url.pathname === '/site/signin') {
     world.signedIn = true
-    if (world.trouble === 'signed-out') delete world.trouble
+    if (
+      world.trouble === 'signed-out' ||
+      (world.trouble === 'stale' && url.searchParams.has('fresh'))
+    )
+      delete world.trouble
     const back = url.searchParams.get('return') ?? '/'
     return redirect(
       res,
@@ -216,9 +236,9 @@ async function answer(req: IncomingMessage, res: ServerResponse) {
     return send(res, 502, 'Bad Gateway', 'text/plain')
   }
 
-  const posts = /\/(approve|decline)$/.test(url.pathname)
+  const posts = /\/(approve|decline|setup|confirm|backup)$/.test(url.pathname)
   if (
-    !/^\/site\/(me|requests(\/[^/]+(\/(approve|decline))?)?)$/.test(
+    !/^\/site\/(me|requests(\/[^/]+(\/(approve|decline))?)?|codes\/(setup|confirm|backup))$/.test(
       url.pathname,
     )
   )
@@ -245,6 +265,10 @@ async function decide(world: World, url: URL, req: IncomingMessage) {
       codes_set_up: world.codesSetUp,
       approvals_locked_until: world.lockedUntil,
     }
+  }
+  if (url.pathname.startsWith('/site/codes/')) {
+    const { code } = JSON.parse(await read(req)) as { code?: string }
+    return codes(world, url.pathname.slice('/site/codes/'.length), code)
   }
   if (url.pathname === '/site/requests') {
     const waiting = url.searchParams.get('state') === 'waiting'
@@ -290,8 +314,44 @@ async function decide(world: World, url: URL, req: IncomingMessage) {
   return world.trouble === 'lost' ? null : found
 }
 
-function checkCode(world: World, code: string) {
-  if (!world.codesSetUp)
+function codes(world: World, step: string, code = '') {
+  if (world.trouble === 'signed-out') {
+    world.signedIn = false
+    throw new Refusal(401, 'signed_out', 'You’re not signed in.')
+  }
+  if (world.trouble === 'unavailable')
+    throw new Refusal(503, 'unavailable', 'Can’t answer right now.')
+  if (step === 'setup') {
+    if (world.trouble === 'stale')
+      throw new Refusal(403, 'fresh_sign_in_needed', 'Sign in again first.')
+    if (world.codesSetUp) checkCode(world, code)
+    world.settingUp = true
+    const secret = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'
+    return {
+      secret,
+      uri: `otpauth://totp/Awareness:Chris?secret=${secret}&issuer=Awareness`,
+    }
+  }
+  if (step === 'confirm') {
+    if (!world.settingUp)
+      throw new Refusal(409, 'codes_not_set_up', 'Start again.')
+    // A backup code doesn't confirm a new app.
+    checkCode(world, /[a-z]/i.test(code) ? '' : code, true)
+    world.settingUp = false
+    world.codesSetUp = true
+  } else checkCode(world, code)
+  if (world.trouble === 'lost') return null
+  const made = randomUUID().replaceAll('-', '').toUpperCase()
+  return {
+    backup_codes: Array.from(
+      { length: 10 },
+      (_, i) => `${made.slice(i, i + 4)}-${made.slice(i + 10, i + 14)}`,
+    ),
+  }
+}
+
+function checkCode(world: World, code: string, confirming = false) {
+  if (!world.codesSetUp && !confirming)
     throw new Refusal(409, 'codes_not_set_up', 'Set up codes first.')
   const locked = () =>
     new Refusal(429, 'locked', 'Too many wrong codes.', {

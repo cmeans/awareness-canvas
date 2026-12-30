@@ -2,6 +2,7 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import {
   type ApprovalRequest,
+  asksForCodes,
   getMe,
   getRequest,
   getRequests,
@@ -11,10 +12,11 @@ import {
 } from './api.ts'
 import markDark from './assets/mark-dark.svg'
 import markLight from './assets/mark-light.svg'
+import { Codes } from './Codes.tsx'
 import { Earlier } from './Earlier.tsx'
 import { Quote } from './Quote.tsx'
 import { RequestCard } from './RequestCard.tsx'
-import { button, card, mainButton } from './styles.ts'
+import { button, card, link, mainButton } from './styles.ts'
 import { when } from './when.ts'
 
 type Page =
@@ -68,6 +70,7 @@ function unlessMissing(error: unknown) {
 }
 
 export function App() {
+  const codes = asksForCodes(window.location.search)
   const [page, setPage] = useState<Page>({ at: 'loading' })
   const [retrying, setRetrying] = useState(false)
   const [, setSeen] = useState(0)
@@ -99,12 +102,16 @@ export function App() {
       if (document.visibilityState !== 'visible') return
       // "Today" may have become "yesterday".
       setSeen((times) => times + 1)
-      if (page.at === 'failed' || (page.at === 'ready' && waiting === 0))
+      // On the codes page the person may be back from their app too.
+      if (
+        page.at === 'failed' ||
+        (page.at === 'ready' && waiting === 0 && !codes)
+      )
         void reload()
     }
     document.addEventListener('visibilitychange', back)
     return () => document.removeEventListener('visibilitychange', back)
-  }, [page.at, waiting, reload])
+  }, [page.at, waiting, codes, reload])
 
   const lockedUntil = page.at === 'ready' ? page.me.lockedUntil : null
   const changeMe = useCallback((changes: Partial<Me>) => {
@@ -171,7 +178,9 @@ export function App() {
 
   if (page.at !== 'ready') {
     const id = linkedId(window.location.search)
-    const back = encodeURIComponent(id ? `/?request=${id}` : '/')
+    const back = encodeURIComponent(
+      codes ? '/?codes' : id ? `/?request=${id}` : '/',
+    )
     return (
       <Frame>
         <div className={card()}>
@@ -199,6 +208,18 @@ export function App() {
   const { me, requests, hasMore, missing } = page
   const signedOut = (answering: boolean) =>
     setPage({ at: 'signed-out-later', answering })
+  if (codes) {
+    return (
+      <Frame>
+        <Codes
+          me={me}
+          onMe={changeMe}
+          onSignedOut={() => signedOut(false)}
+          onCheck={() => window.location.assign('/?codes')}
+        />
+      </Frame>
+    )
+  }
   return (
     <Frame>
       <h1 ref={title} tabIndex={-1} className="text-2xl font-semibold">
@@ -244,6 +265,11 @@ export function App() {
         <p className="mt-5">
           Signed in as <Quote text={me.name} />.
         </p>
+        <p className="mt-3">
+          <a href="/?codes" className={link}>
+            Codes and backup codes
+          </a>
+        </p>
         <form method="post" action="/site/signout" className="mt-3">
           <button type="submit" className={button}>
             Sign out
@@ -276,7 +302,7 @@ const isWaiting = (request: ApprovalRequest) => request.state === 'waiting'
 function Frame({ children }: { children: ReactNode }) {
   return (
     <div className="mx-auto max-w-2xl px-4 py-6">
-      <header className="mb-8">
+      <header className="mb-8 print:hidden">
         <a href="/" className="inline-flex items-center gap-3">
           <picture>
             <source srcSet={markDark} media="(prefers-color-scheme: dark)" />
