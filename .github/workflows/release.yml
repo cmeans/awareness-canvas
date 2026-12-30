@@ -2,7 +2,9 @@
 
 # Pushing a tag such as v0.1.0 builds and tests that version of the page, and prepares its
 # GitHub Release as a draft with the build attached. Nobody else sees a draft: the
-# maintainer publishes it. docs/site-api.md says how the build then reaches the server.
+# maintainer publishes it. The checks here catch mistakes. What stops a version from being
+# changed later is the repository's settings: only the maintainer can make, move or delete
+# a v* tag, and published releases are immutable. docs/site-api.md says how the build then reaches the server.
 name: Release
 
 on:
@@ -11,6 +13,8 @@ on:
 
 permissions:
   contents: read
+
+concurrency: release-${{ github.ref }}
 
 jobs:
   build:
@@ -60,10 +64,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
+          BUILT: ${{ github.sha }}
         run: |
-          # A published version never changes, and a second draft would only confuse.
-          if gh release view "$TAG" >/dev/null 2>&1; then
+          # A second release for a version would only confuse. This list has drafts too,
+          # and when GitHub can't give it, the job stops here.
+          tags=$(gh api "repos/$GH_REPO/releases" --paginate --jq '.[].tag_name')
+          if grep -Fxq -- "$TAG" <<<"$tags"; then
             echo "::error::$TAG already has a release. Delete it if it's a draft, or make a new version."
+            exit 1
+          fi
+          now=$(gh api "repos/$GH_REPO/commits/refs/tags/$TAG" --jq .sha)
+          if [ "$now" != "$BUILT" ]; then
+            echo "::error::$TAG moved to $now while $BUILT was being built"
             exit 1
           fi
           sha256sum --check ./*.sha256

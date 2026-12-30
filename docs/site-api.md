@@ -135,12 +135,12 @@ Each GitHub Release of this repo has the build attached:
 - `awareness-canvas-<version>.tar.gz`, with `index.html` at its root. It holds only plain files and folders.
 - The same name with `.sha256` added: its SHA-256, as `sha256sum` writes it. The release's text has it too.
 
-A published version never changes: a fix is a new version. mcp-awareness keeps the version it wants and its SHA-256 in a file, and one script fetches and checks it, for its Docker image and for production alike (being built there).
+A published version never changes: a fix is a new version. The repository's settings see to it: published releases are immutable, and only the maintainer can make, move or delete a `v*` tag. mcp-awareness keeps the version it wants and its SHA-256 in a file, and one script fetches and checks it, for its Docker image and for production alike (being built there).
 
 To make a release:
 
 1. Set the version in a pull request: `npm version <version> --no-git-tag-version`.
-2. Once it's merged and the maintainer agrees, tag that commit on `main` as `v<version>` and push the tag. `.github/workflows/release.yml` builds and tests the page, and prepares the release as a draft.
+2. Once it's merged, the maintainer tags that commit on `main` as `v<version>` and pushes the tag. `.github/workflows/release.yml` builds and tests the page, and prepares the release as a draft.
 3. The maintainer reads the draft and publishes it.
 
 ## Not settled yet

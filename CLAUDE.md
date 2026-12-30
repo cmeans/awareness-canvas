@@ -40,7 +40,7 @@ npx playwright test -g "narrow"  # one browser test, on the last build
 
 ## Releases
 
-`docs/site-api.md` ("How a build reaches the server") has the steps. Pushing a tag and publishing a release each need the maintainer's yes, every time.
+`docs/site-api.md` ("How a build reaches the server") has the steps. Only the maintainer pushes a `v*` tag and publishes a release.
 
 ## Pull requests
 

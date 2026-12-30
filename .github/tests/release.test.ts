@@ -11,6 +11,7 @@ import {
   readFileSync,
   rmSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -49,6 +50,9 @@ test('the tag has to be this version, on main', () => {
   expect(run('check-tag.sh', 'v1.2.3').status).toBe(0)
   for (const tag of ['v1.2.4', '1.2.3', 'v1.2.3-rc1', 'v1.2'])
     expect(run('check-tag.sh', tag).status, tag).toBe(1)
+  writeFileSync(join(folder, 'package.json'), '{"version":"1.2.3-rc1"}')
+  expect(run('check-tag.sh', 'v1.2.3-rc1').status).toBe(1)
+  writeFileSync(join(folder, 'package.json'), '{"version":"1.2.3"}')
   commit()
   expect(run('check-tag.sh', 'v1.2.3').stdout).toContain("isn't on main")
 })
@@ -57,8 +61,11 @@ const archive = () => join(folder, 'release/awareness-canvas-1.2.3.tar.gz')
 
 test('packs every file, with index.html at the root', () => {
   expect(run('pack.sh').status).toBe(0)
-  const list = execFileSync('tar', ['-tzf', archive()], { encoding: 'utf8' })
-  expect(list.trim().split('\n')).toEqual([
+  const read = (how: string) =>
+    execFileSync('tar', [how, archive()], { encoding: 'utf8' }).trim()
+  const list = read('-tzf')
+  for (const line of read('-tvzf').split('\n')) expect(line).toContain(' 0/0 ')
+  expect(list.split('\n')).toEqual([
     'assets/',
     'assets/a.css',
     'assets/b.js',
@@ -72,15 +79,21 @@ test('packs every file, with index.html at the root', () => {
 test('the same files give the same archive', () => {
   run('pack.sh')
   const first = readFileSync(archive())
-  writeFileSync(join(folder, 'dist/index.html'), 'index.html')
+  utimesSync(join(folder, 'dist/index.html'), 0, 0)
   chmodSync(join(folder, 'dist/index.html'), 0o600)
   run('pack.sh')
   expect(readFileSync(archive()).equals(first)).toBe(true)
 })
 
-test('refuses a link, and a build that isn’t there', () => {
+test('refuses a link', () => {
   symlinkSync('/etc/hostname', join(folder, 'dist/assets/link'))
   expect(run('pack.sh').stdout).toContain('dist/assets/link')
-  rmSync(join(folder, 'dist'), { recursive: true })
-  expect(run('pack.sh').status).toBe(1)
+})
+
+test.each(['index.html', 'licenses'])('refuses a build without %s', (name) => {
+  rmSync(join(folder, 'dist', name), { recursive: true })
+  expect(run('pack.sh')).toMatchObject({
+    status: 1,
+    stdout: expect.stringContaining(`dist/${name} is missing`) as string,
+  })
 })
