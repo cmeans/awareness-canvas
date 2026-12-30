@@ -155,7 +155,7 @@ const scenarios: Record<
   ],
   'action-failed': ['The action fails', () => ({ trouble: 'action-failed' })],
   unavailable: [
-    'The server can’t check right now',
+    'The server can’t answer right now',
     () => ({ trouble: 'unavailable' }),
   ],
   lost: ['The answer gets lost on the way', () => ({ trouble: 'lost' })],
@@ -306,7 +306,7 @@ async function decide(world: World, url: URL, req: IncomingMessage) {
     })
   }
   if (world.trouble === 'unavailable') {
-    throw new Refusal(503, 'unavailable', 'Can’t check right now.')
+    throw new Refusal(503, 'unavailable', 'Can’t answer right now.')
   }
   if (verb === 'approve') {
     checkCode(world, (JSON.parse(await read(req)) as { code: string }).code)
