@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 Chris Means
 # The script is cmeans/mcp-synology's; the trigger is cmeans/mcp-awareness's. Keep
-# them alike.
+# them alike. Issue numbers in the script are mcp-synology's.
 
 name: QA Gate
 
@@ -13,7 +13,7 @@ name: QA Gate
 # the edit gate-bypass its own PR. That's safe because it never checks out
 # or runs the PR's code: it only reads the PR and posts a commit status.
 #
-# No concurrency group: GitHub would keep one waiting run and cancel the rest, which
+# No concurrency group: by default GitHub keeps one waiting run and cancels the rest, which
 # could drop the one run allowed to post success. Runs may overlap instead, so success
 # is checked again after it's posted. If the gate stays pending with QA Approved on,
 # remove the label and add it again.
