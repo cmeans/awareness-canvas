@@ -8,12 +8,24 @@
     "react/no-danger": "error",
     "react/react-in-jsx-scope": "off",
     "react/only-export-components": ["error", { "allowConstantExport": true }],
-    "no-restricted-globals": ["error", "localStorage", "sessionStorage"],
+    "no-restricted-globals": [
+      "error",
+      "localStorage",
+      "sessionStorage",
+      "indexedDB",
+      "caches"
+    ],
     "no-restricted-properties": [
       "error",
       { "property": "localStorage" },
       { "property": "sessionStorage" },
-      { "object": "document", "property": "cookie" },
+      { "property": "indexedDB" },
+      { "property": "caches" },
+      { "property": "cookie" },
+      { "object": "document", "property": "write" },
+      { "object": "document", "property": "writeln" },
+      { "property": "setHTMLUnsafe" },
+      { "property": "createContextualFragment" },
       { "property": "innerHTML" },
       { "property": "outerHTML" },
       { "property": "insertAdjacentHTML" }

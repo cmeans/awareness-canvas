@@ -7,7 +7,7 @@ awareness-canvas is the web site for [mcp-awareness](https://github.com/cmeans/m
 
 **Please don't report it in a public issue, discussion or pull request.**
 
-Use GitHub's [private vulnerability reporting](https://github.com/cmeans/awareness-canvas/security/advisories/new) (Security tab, then **Report a vulnerability**). If it isn't available, or you'd rather not use GitHub, write to the email address on the [maintainer's profile](https://github.com/cmeans). A short "security issue in awareness-canvas, please contact me" is enough to start.
+Use GitHub's [private vulnerability reporting](https://github.com/cmeans/awareness-canvas/security/advisories/new) (Security tab, then **Report a vulnerability**). You need a GitHub account, and only you and the maintainer see the report.
 
 It helps to say what an attacker could do, how to reproduce it, and which commit or version you used.
 

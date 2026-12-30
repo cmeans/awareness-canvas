@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 Chris Means -->
 <p align="center">
   <img src="docs/branding/awareness-logo-wordmark.svg" alt="awareness" width="400">
 </p>
@@ -32,7 +33,7 @@ Over time, your canvas becomes your personalized dashboard — not because you c
 
 ## Working on it
 
-You need Node 22.12 or later.
+You need Node 24, or 22.12 or later in the 22 series.
 
 ```bash
 npm ci

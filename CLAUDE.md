@@ -13,7 +13,7 @@ The web site for [mcp-awareness](https://github.com/cmeans/mcp-awareness), start
 
 ## Commands
 
-Node 22.12 or later; CI uses the version in `.nvmrc`.
+Node 24 (`.nvmrc`, and what CI uses), or 22.12 or later in the 22 series.
 
 ```bash
 npm ci
@@ -44,4 +44,4 @@ npx playwright test -g "narrow"  # one browser test, on the last build
 - A test for every behavior, and the README when it no longer tells the truth.
 - Labels move by themselves (`.github/workflows/pr-labels*.yml`). Only the maintainer applies `QA Approved`, which the `QA Gate` check waits for.
 - `pr-labels.yml`, `pr-labels-ci.yml`, `qa-gate.yml` and `gitleaks.yml` come from mcp-awareness: fix a bug in both.
-- Source files, workflows and documents start with the `SPDX-License-Identifier` line the others have.
+- Source files, workflows and documents (not images) start with the `SPDX-License-Identifier` line the others have.

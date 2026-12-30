@@ -43,6 +43,8 @@ function addLicenses(): Plugin {
 }
 
 export default defineConfig({
+  // An unknown path is a 404 when testing the build, not the page again.
+  appType: 'mpa',
   plugins: [react(), tailwindcss(), addLicenses()],
   build: {
     // Inlined files become data: addresses, which the policy above refuses.
