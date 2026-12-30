@@ -13,7 +13,8 @@
       "localStorage",
       "sessionStorage",
       "indexedDB",
-      "caches"
+      "caches",
+      "cookieStore"
     ],
     "no-restricted-properties": [
       "error",
@@ -22,6 +23,10 @@
       { "property": "indexedDB" },
       { "property": "caches" },
       { "property": "cookie" },
+      { "property": "cookieStore" },
+      { "object": "navigator", "property": "storage" },
+      { "property": "parseHTMLUnsafe" },
+      { "property": "parseFromString" },
       { "object": "document", "property": "write" },
       { "object": "document", "property": "writeln" },
       { "property": "setHTMLUnsafe" },

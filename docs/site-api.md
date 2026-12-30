@@ -59,7 +59,7 @@ A request:
 
 - `state` is `waiting`, `approved`, `declined`, `canceled` or `expired`.
 - `title`, `details` and `destructive` are the server's own, and the page shows them as they are. A request without `destructive` is shown as destructive.
-- `requested_by` is the agent that asked, and `decided_by` is whoever answered: the person on this page, or an agent that canceled. Either can be null: the page says "Not known". An `id` in them can be a name an agent chose, so it's shown as plain text, as a quote, with hidden characters made visible.
+- `requested_by` is the agent that asked, and `decided_by` is whoever answered: the person on this page, an agent that canceled, or the server itself. Either can be null: the page says "Not known". An `id` in them can be a name an agent chose, so it's shown as plain text, as a quote, with hidden characters made visible.
 - `basis` says where that `id` comes from: `key` (a registered agent's name), `oauth-client` (an app's id at the sign-in provider, often unreadable), `server`, or `site`. `{"id": "site", "basis": "site"}` is an answer given on this page, shown as "You, on this site". One the page doesn't know is shown like the first three.
 - The entries a request is about, and how to undo it, come with safe deletion. Lists will leave the entries out; `GET /site/requests/{id}` will have them.
 
@@ -96,6 +96,8 @@ A 4xx or 5xx status, with:
 
 The page chooses its words by `code`, and shows `message` for one it doesn't know.
 
+Some replies don't have this body: a refused `Origin`, an unknown address or method, and the pages the server shows itself when signing in or out goes wrong. The page treats any reply without it as a general failure.
+
 | `code` | Status | Means | Also has |
 |---|---|---|---|
 | `signed_out` | 401 | Not signed in, or the sign-in ended | |
@@ -118,7 +120,7 @@ The server hands out this repo's build, plain files, from the same address.
 
 ## How a build reaches the server
 
-Each GitHub Release of this repo has the build attached as a `tar.gz`, with `index.html` at its root. mcp-awareness keeps the version it wants and its SHA-256 in a file, and one script fetches and checks it, for its Docker image and for production alike.
+Agreed, not built yet. Each GitHub Release of this repo will have the build attached as a `tar.gz`, with `index.html` at its root. mcp-awareness will keep the version it wants and its SHA-256 in a file, and one script will fetch and check it, for its Docker image and for production alike.
 
 ## Not settled yet
 

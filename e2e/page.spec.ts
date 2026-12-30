@@ -38,6 +38,9 @@ test('loads everything from its own address, under the strict policy', async ({
       .map((font) => font.family)
   })
   expect(fonts.join()).toContain('Outfit Variable')
+  // A headless browser never asks for the icon.
+  const icon = await page.locator('link[rel=icon]').getAttribute('href')
+  expect((await page.request.get(icon ?? '')).status()).toBe(200)
   expect(elsewhere).toEqual([])
   expect(problems).toEqual([])
 })
