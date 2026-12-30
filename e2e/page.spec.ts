@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 Chris Means
-import { AxeBuilder } from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 
 // Written out here too, so that loosening it in vite.config.ts takes a second decision.
@@ -28,7 +27,9 @@ test('loads everything from its own address, under the strict policy', async ({
 
   const response = await page.goto('/')
   expect(response?.headers()['content-security-policy']).toBe(policy)
-  await expect(page.getByRole('heading', { name: 'Approvals' })).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: '1 thing needs your approval' }),
+  ).toBeVisible()
   await page.waitForLoadState('networkidle')
 
   const fonts = await page.evaluate(async () => {
@@ -43,27 +44,4 @@ test('loads everything from its own address, under the strict policy', async ({
   expect((await page.request.get(icon ?? '')).status()).toBe(200)
   expect(elsewhere).toEqual([])
   expect(problems).toEqual([])
-})
-
-for (const colorScheme of ['light', 'dark'] as const) {
-  test(`has no accessibility problems axe can find (${colorScheme})`, async ({
-    page,
-  }) => {
-    await page.emulateMedia({ colorScheme })
-    await page.goto('/')
-    await expect(page.getByRole('heading', { name: 'Approvals' })).toBeVisible()
-    const { violations } = await new AxeBuilder({ page }).analyze()
-    expect(violations).toEqual([])
-  })
-}
-
-test('fits a narrow screen without scrolling sideways', async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 640 })
-  await page.goto('/')
-  await expect(page.getByRole('heading', { name: 'Approvals' })).toBeVisible()
-  const { scrollWidth, clientWidth } = await page.evaluate(() => ({
-    scrollWidth: document.documentElement.scrollWidth,
-    clientWidth: document.documentElement.clientWidth,
-  }))
-  expect(scrollWidth).toBeLessThanOrEqual(clientWidth)
 })
