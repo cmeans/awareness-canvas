@@ -415,4 +415,8 @@ test('each job has the permissions we chose, and no others', () => {
   expect(permissions('pr-labels-ci.yml')).toEqual({
     all: ['pull-requests: write', 'checks: read'],
   })
+  expect(permissions('release.yml')).toEqual({
+    all: ['contents: read'],
+    draft: ['contents: write'],
+  })
 })

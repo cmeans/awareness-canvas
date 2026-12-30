@@ -38,6 +38,10 @@ npx playwright test -g "narrow"  # one browser test, on the last build
 - Colors and fonts are the tokens in `src/index.css`, which follow mcpawareness.com.
 - Add a package only when it clearly saves work. Pin exact versions. Packages can't run install scripts, and npm 11.10 or later refuses versions less than 7 days old (`.npmrc`): `npx npm@11 install <package>`.
 
+## Releases
+
+`docs/site-api.md` ("How a build reaches the server") has the steps. Pushing a tag and publishing a release each need the maintainer's yes, every time.
+
 ## Pull requests
 
 - One concern each. Title in the form `feat: ...`, `fix: ...`, `docs: ...`, `ci: ...` or `chore: ...`.
