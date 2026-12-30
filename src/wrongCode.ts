@@ -1,0 +1,9 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 Chris Means
+
+export function wrongCode(backup: boolean, triesLeft: number | null): string {
+  const text = backup
+    ? 'That backup code didn’t work. Each one works only once.'
+    : 'That code didn’t work. Each one works once and changes every 30 seconds, so use the newest.'
+  if (triesLeft === null) return text
+  return `${text} ${triesLeft === 1 ? '1 try' : `${triesLeft} tries`} left.`
+}

@@ -72,6 +72,11 @@ A request:
 | `POST /site/codes/backup` with `{"code": "123456"}` | The same: ten new ones. The old ones stop working |
 
 - To replace the authenticator app, `setup` takes a code from the old one or a backup code, and `confirm` one from the new app. The old app and its backup codes work until `confirm` succeeds.
+- A fresh sign-in is one checked in the last 10 minutes. Only `setup` needs it.
+- A started setup lasts 30 minutes.
+- When `confirm` or `backup` gets `unavailable` or no answer, the codes may have changed all the same, and the new backup codes were never shown. `GET /site/me` says whether codes are set up. New backup codes can then be made with a code from the app.
+- `approve` checks that the request is waiting before it looks at the code, so `not_waiting` never uses a code up. `action_failed` does.
+- A server without a key for codes answers `/site/codes/*` with a plain 404, and `approve` with `codes_not_set_up`.
 - The page draws the QR code itself and never sends the secret anywhere.
 - Wherever a `code` is asked for, except to confirm a new setup, a backup code works too.
 - The page sends a code as it was typed. The server ignores spaces and hyphens, and upper or lower case in backup codes.
@@ -80,7 +85,7 @@ A request:
 
 Ordinary links and form posts, not calls from a script:
 
-- `GET /site/signin?return=/...` goes to the sign-in provider and comes back to `return`. `return` is a path on the server's own address, at most 500 characters, and not under `/site/`. Anything else goes to `/`. `&fresh=1` asks for a new sign-in even if there's one already: not settled, and ignored for now, because WorkOS doesn't document a way to force one here.
+- `GET /site/signin?return=/...` goes to the sign-in provider and comes back to `return`. `return` is a path on the server's own address, at most 500 characters, and not under `/site/`. Anything else goes to `/`. `&fresh=1` asks the provider for a new sign-in even if there's one already.
 - `GET /site/callback` is where the provider sends the browser back.
 - `POST /site/signout` is a form. It signs out of this site only, not of the sign-in provider, which may sign the person straight back in: the page says so near the button. It comes back to `/`.
 - A sign-in lasts 7 days.
@@ -103,7 +108,11 @@ Some replies don't have this body: a refused `Origin`, an unknown address or met
 | `signed_out` | 401 | Not signed in, or the sign-in ended | |
 | `fresh_sign_in_needed` | 403 | Sign in again first | |
 | `codes_not_set_up` | 409 | Approving needs codes, and there are none yet | |
-| `wrong_code` | 403 | The code didn't match, or was used before | `tries_left` |
+| `code_needed` | 409 | `setup` came without a code, and codes are already set up. Not a wrong try | |
+| `setup_ended` | 409 | `confirm` came with no setup started, or too late. Not a wrong try | |
+| `codes_unreadable` | 409 | The server's key for codes was changed or lost, so none can work. Whoever runs the server has to reset them. Any call with a code can get this | |
+| `bad_request` | 400 | A list call without a valid `state`, `limit` (at most 100) or `offset`, or a body that didn't arrive whole | |
+| `wrong_code` | 403 | The code didn't match, or was used before. An empty one isn't counted | `tries_left` |
 | `locked` | 429 | Five wrong codes in a row | `until` |
 | `not_found` | 404 | This person has no such request | |
 | `not_waiting` | 409 | Already answered, canceled or expired | `request`, as it is now |
@@ -115,8 +124,9 @@ Some replies don't have this body: a refused `Origin`, an unknown address or met
 The server hands out this repo's build, plain files, from the same address.
 
 - `/` is the page. `/?request={id}` opens one request: notifications link to that. Anyone can write such a link, so the page takes only a well-formed id (a UUID) from it and shows "not found" for the rest.
+- `/?codes` is where codes and backup codes are set up. The page adds nothing else to the address.
 - The page loads nothing from other addresses and has no inline scripts or styles, so the server sends the `Content-Security-Policy` in [vite.config.ts](../vite.config.ts). The browser tests run under it.
-- Files under `/assets/` have a fingerprint in their names and can be cached for good. `index.html` can't.
+- Files under `/assets/` have a fingerprint in their names and can be cached for good. `index.html` is sent with `Cache-Control: no-store`: otherwise the browser's Back button could bring back a page that showed backup codes.
 
 ## How a build reaches the server
 
@@ -124,5 +134,5 @@ Agreed, not built yet. Each GitHub Release of this repo will have the build atta
 
 ## Not settled yet
 
-1. **Forcing a fresh sign-in**, for `&fresh=1` and `fresh_sign_in_needed`.
+1. **Forcing a fresh sign-in:** the server asks for one, but nobody has checked yet that WorkOS really does it.
 2. **Notification settings** get their own section once the server side is designed.
