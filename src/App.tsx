@@ -92,36 +92,36 @@ export function App() {
 
   const waiting =
     page.at === 'ready' ? page.requests.filter(isWaiting).length : 0
-  const firstToExpire =
-    page.at === 'ready'
-      ? Math.min(
-          ...page.requests
-            .filter(isWaiting)
-            .map((request) => Date.parse(request.expires)),
-        )
-      : Infinity
   useEffect(() => {
     // Coming back to a page with nothing to do: see if there is now. With something waiting,
-    // the person may be back from their authenticator app, so nothing may move, unless
-    // one seems to have expired. The server decides that: this device's clock may be off.
+    // the person may be back from their authenticator app, so nothing may move.
     const back = () => {
       if (document.visibilityState !== 'visible') return
       // "Today" may have become "yesterday".
       setSeen((times) => times + 1)
-      if (
-        page.at === 'failed' ||
-        (page.at === 'ready' && (waiting === 0 || firstToExpire <= Date.now()))
-      )
+      if (page.at === 'failed' || (page.at === 'ready' && waiting === 0))
         void reload()
     }
     document.addEventListener('visibilitychange', back)
     return () => document.removeEventListener('visibilitychange', back)
-  }, [page.at, waiting, firstToExpire, reload])
+  }, [page.at, waiting, reload])
 
   const lockedUntil = page.at === 'ready' ? page.me.lockedUntil : null
   const changeMe = useCallback((changes: Partial<Me>) => {
     setPage((now) =>
       now.at === 'ready' ? { ...now, me: { ...now.me, ...changes } } : now,
+    )
+  }, [])
+  const changeRequest = useCallback((after: ApprovalRequest) => {
+    setPage((now) =>
+      now.at === 'ready'
+        ? {
+            ...now,
+            requests: now.requests.map((one) =>
+              one.id === after.id ? after : one,
+            ),
+          }
+        : now,
     )
   }, [])
   useEffect(() => {
@@ -226,18 +226,7 @@ export function App() {
             key={request.id}
             request={request}
             me={me}
-            onChange={(after) =>
-              setPage((now) =>
-                now.at === 'ready'
-                  ? {
-                      ...now,
-                      requests: now.requests.map((one) =>
-                        one.id === after.id ? after : one,
-                      ),
-                    }
-                  : now,
-              )
-            }
+            onChange={changeRequest}
             onMe={changeMe}
             onSignedOut={() => signedOut(true)}
             onCheck={() => window.location.assign(`/?request=${request.id}`)}

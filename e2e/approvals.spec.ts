@@ -567,23 +567,62 @@ test('coming back with something waiting asks for nothing and moves nothing', as
   await expect(codeBox(page)).toHaveValue('123')
 })
 
+/** Opens this with the device's clock a day ahead, so that everything seems expired. */
+async function openLate(page: Page, scenario: string) {
+  await page.clock.install()
+  await open(page, scenario)
+  await expect(codeBox(page).first()).toBeVisible()
+  await page.clock.setSystemTime(Date.now() + 25 * 60 * 60 * 1000)
+}
+
+const one = `**/site/requests/${id(47)}`
+
 test('coming back asks the server about one that seems expired', async ({
   page,
 }) => {
-  await page.clock.install()
-  await open(page, 'one')
+  await openLate(page, 'one')
   await codeBox(page).fill('123')
-  await page.clock.setSystemTime(Date.now() + 25 * 60 * 60 * 1000)
-  // The server says it's still waiting: this device's clock was wrong.
-  const answer = page.waitForResponse('**/site/requests?state=waiting*')
+  // Still waiting, says the server: this device's clock was wrong.
+  const answer = page.waitForResponse(one)
   await comeBack(page)
-  await answer
+  const request = await (await answer).json()
   await expect(codeBox(page)).toHaveValue('123')
-  await reply(page, '**/site/requests?state=waiting*', 200, {
-    entries: [],
-    has_more: false,
-  })
+
+  await reply(page, one, 200, { ...request, state: 'expired' })
   await comeBack(page)
+  await expect(
+    heading(page, 'Expired: nothing happened Test request'),
+  ).toBeFocused()
   await expect(heading(page, 'Nothing needs your approval')).toBeVisible()
-  await expect(codeBox(page)).toHaveCount(0)
+})
+
+test('coming back never undoes an answer given meanwhile', async ({ page }) => {
+  await openLate(page, 'one')
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route(one, async (route) => {
+    const response = await route.fetch()
+    await held
+    await route.fulfill({ response })
+  })
+  const asked = page.waitForRequest(one)
+  await comeBack(page)
+  await asked
+  await approve(page)
+  await expect(heading(page, 'Approved Test request')).toBeVisible()
+  const late = page.waitForResponse(one)
+  release()
+  await late
+  await expect(heading(page, 'Approved Test request')).toBeVisible()
+  await expect(button(page, 'Approve')).toHaveCount(0)
+})
+
+test('coming back after a lost answer shows what became of it', async ({
+  page,
+}) => {
+  await openLate(page, 'lost')
+  await approve(page)
+  await expect(page.getByText('may or may not have gone through')).toBeVisible()
+  await comeBack(page)
+  await expect(heading(page, 'Approved Test request')).toBeVisible()
 })

@@ -41,7 +41,7 @@ jobs:
       - run: npm test
 
   browser:
-    # Builds the page and tests the build in Chromium.
+    # Builds the page and tests the build in Chromium and WebKit.
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

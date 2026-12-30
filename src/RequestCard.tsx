@@ -4,6 +4,7 @@ import {
   type ApprovalRequest,
   approve,
   decline,
+  getRequest,
   type Me,
   NoAnswer,
   Refused,
@@ -41,15 +42,36 @@ export function RequestCard({
   const [problem, setProblem] = useState<Problem | null>(null)
   // No clear answer came, so nobody here knows whether it happened.
   const [unsure, setUnsure] = useState(false)
-  const [answered, setAnswered] = useState(false)
+  const [takeFocus, setTakeFocus] = useState(false)
+  const section = useRef<HTMLElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const input = useRef<HTMLInputElement>(null)
 
   const waiting = request.state === 'waiting'
   useEffect(() => {
     // The buttons are gone, so take keyboard and screen reader to what replaced them.
-    if (answered && !waiting) heading.current?.focus()
-  }, [answered, waiting])
+    if (takeFocus && !waiting) heading.current?.focus()
+  }, [takeFocus, waiting])
+
+  useEffect(() => {
+    if (!waiting) return
+    let over = false
+    // Coming back to one that seems to have expired. The server decides that: this
+    // device's clock may be off.
+    const back = async () => {
+      if (document.visibilityState !== 'visible') return
+      if (Date.parse(request.expires) > Date.now()) return
+      const now = await getRequest(request.id).catch(() => null)
+      if (over || !now || now.state === 'waiting') return
+      if (section.current?.contains(document.activeElement)) setTakeFocus(true)
+      onChange(now)
+    }
+    document.addEventListener('visibilitychange', back)
+    return () => {
+      over = true
+      document.removeEventListener('visibilitychange', back)
+    }
+  }, [waiting, request.id, request.expires, onChange])
 
   async function answer(send: () => Promise<ApprovalRequest>) {
     if (sending.current) return
@@ -58,7 +80,7 @@ export function RequestCard({
     setProblem(null)
     try {
       const after = await send()
-      setAnswered(true)
+      setTakeFocus(true)
       onChange(after)
     } catch (error) {
       explain(error)
@@ -97,12 +119,12 @@ export function RequestCard({
         return
       case 'not_waiting':
         if (error.request) {
-          setAnswered(true)
+          setTakeFocus(true)
           onChange(error.request)
         } else setUnsure(true)
         return
       case 'not_found':
-        setAnswered(true)
+        setTakeFocus(true)
         onChange({ ...request, state: 'gone' })
         return
       case 'wrong_code':
@@ -136,6 +158,7 @@ export function RequestCard({
 
   return (
     <section
+      ref={section}
       // Titles can repeat; numbers don't.
       aria-labelledby={`${ids}-title ${ids}-request ${ids}-number`}
       className={card(waiting && request.destructive)}
