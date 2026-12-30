@@ -79,7 +79,11 @@ if (
   })
 } else if (kind === 'api' && what.includes('/workflows/ci.yml/runs')) {
   reply({ workflow_runs: world.runs })
-} else if (kind === 'api' && what.endsWith('/releases')) {
+} else if (
+  kind === 'api' &&
+  what.endsWith('/releases') &&
+  args.includes('--paginate')
+) {
   mayFail('read')
   reply(world.releases.map((tag_name) => ({ tag_name })))
 } else if (kind === 'api' && what.includes('/commits/refs/tags/')) {

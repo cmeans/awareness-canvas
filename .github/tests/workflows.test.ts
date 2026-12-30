@@ -2,7 +2,8 @@
 // @vitest-environment node
 
 // The scripts in the label and gate workflows decide whether a pull request can merge.
-// These run them as they are, against the stand-in for `gh` in gh.mjs.
+// The release workflow's last step is here too. These run them as they are, against the
+// stand-in for `gh` in gh.mjs.
 
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -404,6 +405,16 @@ describe('release.yml', () => {
     ['the file isn’t the one that was built', {}, '0'.repeat(64)],
   ])('makes nothing when %s', (_, start, sum) => {
     expect(draft(start, sum)).toMatchObject({ ok: false, created: undefined })
+  })
+
+  test('the job that can write uses only download-artifact', () => {
+    const [, draftJob = ''] = workflow('release.yml').split('\n  draft:\n')
+    const uses = [...draftJob.matchAll(/\buses: *(.+)/g)].map(
+      ([, name]) => name,
+    )
+    expect(uses).toEqual([
+      expect.stringMatching(/^actions\/download-artifact@/),
+    ])
   })
 
   test('checks the tag, and tests the build, before it packs it', () => {
