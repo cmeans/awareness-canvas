@@ -48,6 +48,10 @@ npm run dev
 
 `awareness-canvas` is the surface — a web app. Its own pages will talk to Awareness directly, and AI-made widgets will go through the AI. Neither touches the database directly.
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Contributors sign a short [agreement](CLA.md) once.
+
 ## License
 
 [AGPL-3.0-or-later](LICENSE). The licenses of the fonts and packages in the page are in `dist/licenses/` after a build.
