@@ -367,6 +367,29 @@ test('an ended sign-in comes back here too', async ({ page }) => {
   await expect(page).toHaveURL(/\/\?codes$/)
 })
 
+for (const [form, label, action] of [
+  ['Use another app or phone', 'Code from your old app', 'Start'],
+  [
+    'Make new backup codes',
+    'Code from your authenticator app',
+    'Make new ones',
+  ],
+] as const) {
+  test(`${form}: a code that was already used asks for the next one`, async ({
+    page,
+  }) => {
+    await open(page, 'one')
+    const box = section(page, form).getByLabel(label)
+    await box.fill('654321')
+    await section(page, form).getByRole('button', { name: action }).click()
+    await expect(section(page, form).getByRole('alert')).toContainText(
+      'You’ve already used that code',
+    )
+    await expect(box).toHaveValue('')
+    await expect(box).toBeFocused()
+  })
+}
+
 test('five wrong codes stop it', async ({ page }) => {
   await open(page, 'one')
   for (let i = 0; i < 5; i++) {

@@ -8,5 +8,9 @@ export function wrongCode(backup: boolean, triesLeft: number | null): string {
   return `${text} ${triesLeft === 1 ? '1 try' : `${triesLeft} tries`} left.`
 }
 
+/** Still on the phone after it was used, for a request approved a moment ago, say */
+export const usedCode =
+  'You’ve already used that code, and each one works once. Your app shows a new one within 30 seconds.'
+
 /** The server ignores spaces and hyphens, so a code needs something else. */
 export const isEmptyCode = (typed: string) => !/[^\s-]/.test(typed)
