@@ -83,7 +83,7 @@ These are two separate things:
 - **Signing in** says whose page this is. It uses the same account as today (WorkOS, or whichever OpenID Connect provider a self-hosted server uses). It lets you see what's waiting and decline it.
 - **The code** says yes. It's a six-digit code from an authenticator app, typed on this page, and it's asked for every time.
 
-**The code is only ever typed on the page, never in a chat.** In a chat, an agent could describe one thing and use the code for another. On the page, the server itself says what the code approves. The page, the notification and the agent's instructions all say so.
+**For now, the code is only ever typed on the page, never in a chat.** In a chat, an agent could describe one thing and use the code for another. On the page, the server itself says what the code approves. The page, the notification and the agent's instructions all say so.
 
 ### Why a code, and not a passkey
 
@@ -113,6 +113,10 @@ Passkeys can be added later for people who like them.
 - **Everything lost:** for the beta, the person running the server resets it with a command, after checking it's really you. Self-service recovery comes later, with a waiting period and notices, because recovery is the usual way around a strong lock.
 - **If you die or can't act:** someone you trust needs a way in that doesn't depend on knowing how Awareness works. If your sign-in and this code are in a password file they can already open, or the backup codes are with your papers, they have one. The setup page suggests this, with a short note saying what Awareness is. A proper "someone I trust" feature is for later, and the person running the server needs a stand-in as well, because they're the one who does the resets.
 
+### A possible shortcut later: approving in chat
+
+Chris's idea: the notification carries the details straight from our server, plus a short code of its own. In the chat, you type that code and the one from your authenticator app. The agent can't misdescribe the action, because you read it in the notification, and the notification's code ties your yes to that one request. It needs ntfy set up, and it puts the details on your phone's lock screen, so the page comes first.
+
 ### What stops an agent
 
 - An agent's keys and tokens are refused by the page and everything behind it. Only a browser sign-in made on the site counts.
@@ -129,7 +133,7 @@ An approval nobody sees just expires, so the page needs a way to reach you. [ntf
 - "Awareness: a **destructive** action needs your approval. It can't be undone."
 - "Awareness: an action needs your approval."
 
-The server picks the message, by the same rule as the page. It never names entries, agents or counts. If a message and the page disagree, the page is right. It goes through our own server, not the public ntfy.sh.
+Both start with a short request number, such as "Request 47", which the page shows too, so you know you're looking at the right one. The server picks the message, by the same rule as the page. It never names entries or agents. If a message and the page disagree, the page is right. It goes through our own server, not the public ntfy.sh.
 
 **It never carries an Approve button.** The notification is only a pointer to the page.
 
