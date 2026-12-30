@@ -135,7 +135,7 @@ Each GitHub Release of this repo has the build attached:
 - `awareness-canvas-<version>.tar.gz`, with `index.html` at its root. It holds only plain files and folders.
 - The same name with `.sha256` added: its SHA-256, as `sha256sum` writes it. The release's text has it too.
 
-A published version never changes: a fix is a new version. The repository's settings see to it: published releases are immutable, and only the maintainer can move or delete a `v*` tag, and only the maintainer and the Dev bot can make one. mcp-awareness keeps the version it wants and its SHA-256 in a file, and one script fetches and checks it, for its Docker image and for production alike (being built there).
+A published version never changes: a fix is a new version. The repository's settings see to it: published releases are immutable, and only the maintainer can move or delete a `v*` tag. Only the maintainer and the Dev bot can make one. mcp-awareness keeps the version it wants and its SHA-256 in a file, and one script fetches and checks it, for its Docker image and for production alike (being built there).
 
 To make a release:
 
