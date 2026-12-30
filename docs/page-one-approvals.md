@@ -115,7 +115,7 @@ Passkeys can be added later for people who like them.
 
 ### Approving in chat
 
-Chris's idea, for people who have notifications turned on. The page always works; this saves opening it.
+Chris's idea, for people who get notifications by ntfy or text message. The page always works; this saves opening it.
 
 1. The notification carries the details straight from our server, plus a short code for that one request: "Request 47, destructive: delete 3 entries for good: Old router settings, Draft packing list, Test note. To approve in chat: K7QD."
 2. In the chat, you type that code and the six-digit one from your authenticator app.
@@ -128,7 +128,7 @@ Rules, besides the ones for codes above:
 - If either code is wrong, the tool says only that they didn't match. Wrong tries count toward the same limit of five.
 - A request code works once, and ends when its request does.
 - It's offered only when the whole request fits in the notification. Otherwise the notification says to open the page.
-- Turning it on is a separate choice on the page, because it puts the details on your phone's lock screen.
+- Turning it on is a separate choice on the page, because it puts the details on your phone's lock screen. The code goes only by ntfy or text message, never by email.
 - Setting up codes, backup codes and notification settings are never done in chat.
 
 **What it can't stop:** an agent that can also read your notifications has the request code, and could talk you into giving it the six digits. So the notification says: "Only type these codes if you asked for this."
@@ -140,36 +140,60 @@ Rules, besides the ones for codes above:
 - **Where the codes are kept matters.** An agent that can read your authenticator app, or a password file while it's unlocked, could make a code. The setup page says so in a sentence, and suggests a phone. It doesn't tell anyone to switch apps.
 - **What this can't stop:** something that fully controls your computer and browser while you're setting up codes, or that shows you a false screen while you approve. The setup notice is there so you'd find out.
 
-## Notifications with ntfy
+## Notifications
 
-An approval nobody sees just expires, so the page needs a way to reach you. [ntfy](https://ntfy.sh) is a free, open source notification service with Android and iPhone apps. We run our own instance, so users don't need an ntfy account.
+An approval nobody sees just expires, so the page needs a way to reach you. You choose one or more:
 
-**What it sends:** one of two messages, and tapping it opens the page:
+| | ntfy | Email | Text message (SMS) |
+|---|---|---|---|
+| What you need | The free ntfy app | Nothing new | A phone number |
+| Speed | Seconds | Usually under a minute, but easy to miss | Seconds |
+| Cost to us | Our own small server | Low: an email sending service | The highest: a fee per message, plus registering with US phone carriers first |
+| Who else could see it | Your lock screen | Your email provider, and any agent connected to your mailbox | Your lock screen, and the phone companies: texts aren't encrypted |
+| Codes for approving in chat | Yes | No | Yes |
 
-- "Awareness: a **destructive** action needs your approval. It can't be undone."
-- "Awareness: an action needs your approval."
+**What each one says is your choice, for each way of being reached:**
 
-Both start with a short request number, such as "Request 47", which the page shows too, so you know you're looking at the right one. The server picks the message, by the same rule as the page. It names no entries or agents, unless you've turned on approving in chat, which needs the details. If a message and the page disagree, the page is right. It goes through our own server, not the public ntfy.sh.
+- **Short** (the default): "Request 47. Awareness: a **destructive** action needs your approval. It can't be undone." Or, when it isn't destructive: "Request 48. Awareness: an action needs your approval."
+- **With details:** the same, plus what will happen and the titles of the entries. If they don't all fit, it says how many more there are. For email the page points out that a deleted entry's title will stay in your mailbox.
 
-**It never carries an Approve button.** The notification is only a pointer to the page.
+Both have a link to the request on the page. The page shows the same request number, so you know you're looking at the right one. The server writes the message, by the same rule as the page. If a message and the page disagree, the page is right.
 
-**Could someone send a fake one?** Not through our server: only Awareness is allowed to post there. Each person's messages go to a long random address (ntfy calls it a "topic") that can be read by whoever has it and written only by us. Someone could still send a message that looks like ours another way, such as a text or an email, so this is what a fake could do:
+**Email never carries a code for approving in chat.** Many people connect their mailbox to an AI agent, and that agent could then read the code. The link to the page works as usual.
+
+**Rules for all three:** available once codes are set up, off until you turn them on, and checked first with a test message (for email and text, a code you type back on the page). Agents can't see or change them. When one is added or removed, the others you use are told. There's a limit on how many are sent, so an agent making many requests can't flood you or run up a bill.
+
+### Email
+
+It needs an email sending service, and our domain set up so that messages aren't taken for spam. A self-hosted server can use any ordinary mail server. The address you sign in with is suggested, and you can use another.
+
+### Text messages
+
+US carriers block texts from ordinary numbers that aren't registered, so we'd have to register as a sender first. It's the only one of the three with a noticeable cost per message, so it comes last, and a self-hosted server needs its own account with a texting service. We'd also have to store phone numbers, which belongs in the privacy work (GDPR).
+
+### ntfy
+
+[ntfy](https://ntfy.sh) is a free, open source notification service with Android and iPhone apps. We run our own instance, so users don't need an ntfy account, and messages don't go through the public ntfy.sh.
+
+**It never carries an Approve button.** Approving takes the page, or both codes in chat.
+
+**Could someone send a fake one?** Not through our ntfy server: only Awareness is allowed to post there. Email and texts are easier to fake, because anyone can send one that looks like ours. The page therefore says to compare the request number, and that you can always open the page yourself instead of using a link. Each person's messages go to a long random address (ntfy calls it a "topic") that can be read by whoever has it and written only by us. This is what a fake could do, however it arrives:
 
 | A fake notification could | What stops it, or doesn't |
 |---|---|
 | Get an approval through a copy of our page | Possible, but hard: someone would have to trick you into signing in and typing a code there, and use both within about 30 seconds, for a request that's already waiting. The page tells you to check the address, and optional passkeys would close this |
 | Lead you to a false sign-in page | Possible, as with any phishing message. A stolen sign-in could show what's waiting and decline it. It couldn't approve anything without a code |
 | Reach someone who hasn't set up codes yet | The weak moment: a stolen sign-in could set them up. So notifications can be turned on only after codes are set up |
-| Let someone else read your messages | Only if your topic leaks, and all they'd learn is that something is waiting. "New topic" on the page gives you a fresh one |
+| Let someone else read your messages | For ntfy, only if your topic leaks. They'd learn that something is waiting, and the details if you turned those on. "New topic" on the page gives you a fresh one |
 
-**Setting it up:** on the page, choose "Send to my phone". Awareness makes up a long random topic, shows it as a QR code, and sends a test. It's available once codes are set up, and off until you turn it on, and agents can't see or change it.
+**Setting ntfy up:** on the page, choose "Send to my phone". Awareness makes up a long random topic, shows it as a QR code, and sends a test. 
 
 **Limits to plan for:**
 - **iPhones:** Apple only allows instant notifications through the app maker's own server. So our server tells ntfy.sh that a message is waiting, sending only its id and a scrambled form of the topic. The phone then fetches the message from us.
 - **Android:** with a server of our own, the app keeps a connection open to get messages at once, and shows a small permanent notification that can be hidden.
-- **One more public service to run:** its own address (`ntfy.mcpawareness.com`), updates and monitoring. It holds messages for hours, never entries, so there's nothing in it to back up except its settings.
+- **One more public service to run:** its own address (`ntfy.mcpawareness.com`), updates and monitoring. It holds messages for hours, and entry titles only if you chose details, so there's nothing in it to back up except its settings.
 - **Self-hosted Awareness servers** set the ntfy server they want to use: their own, or ntfy.sh with the weaker protection that comes with it. It's a server setting, never a user's, so nobody can point our server at machines it shouldn't reach.
-- If a notification fails, the request is still on the page and in the briefing. ntfy is the doorbell, not the record.
+- If a notification fails, whichever way it was sent, the request is still on the page and in the briefing. Notifications are the doorbell, not the record.
 
 ### What it opens up
 
@@ -183,7 +207,7 @@ Order: approvals first, then critical alerts, then reminders.
 - Requests: made by an agent's tool, and approved, declined, expired or canceled. Approving and doing the action happen in one database transaction.
 - Browser sign-in. The server does the exchange with the sign-in provider and gives the browser only a protected cookie, never a token.
 - Codes: the standard kind every authenticator app uses (TOTP, RFC 6238), and backup codes stored only as hashes.
-- The ntfy sender.
+- One notification sender with a part for each way: ntfy, email and, later, text messages. Adding another doesn't change the rest.
 - A small web API, only what the page uses:
 
 | Call | Does |
@@ -192,7 +216,7 @@ Order: approvals first, then critical alerts, then reminders.
 | `GET /site/requests`, `GET /site/requests/{id}` | What's waiting, and the details |
 | `POST /site/requests/{id}/approve`, `.../decline` | Yes (with a code), no |
 | `POST /site/codes/setup`, `.../confirm`, `.../backup` | Set up codes, confirm, new backup codes |
-| `GET, PUT /site/notifications`, `POST .../test` | ntfy settings |
+| `GET, PUT /site/notifications`, `POST .../test`, `.../confirm` | Which notifications you get, and what they say |
 | `/site/signin`, `/site/callback`, `/site/signout` | Signing in and out |
 
 This is separate from the REST API for scripts in [#307](https://github.com/cmeans/mcp-awareness/issues/307). That one accepts agent keys, and this one must never.
@@ -218,15 +242,17 @@ Each step is its own pull request, off until switched on.
 3. Server: browser sign-in.
 4. Server: codes and backup codes.
 5. The page itself.
-6. Our own ntfy server, and sending to it.
-7. Approving in chat: details in the notification, and the `confirm_request` tool.
-8. Connect "delete for good", once safe deletion is approved.
+6. Notifications by email.
+7. Our own ntfy server, and sending to it.
+8. Approving in chat: codes in the notification, and the `confirm_request` tool.
+9. Connect "delete for good", once safe deletion is approved.
+10. Text messages, when someone needs them.
 
-**Chris's part:** add the site as an application in WorkOS, add the new addresses in Cloudflare, and deploy the ntfy server. I'd write out each, step by step.
+**Chris's part:** add the site as an application in WorkOS, add the new addresses in Cloudflare, choose an email sending service, and deploy the ntfy server. I'd write out each, step by step.
 
 ## Not in page one
 
-Browsing or searching entries, trash and expired entries, managing agents, chat, windows, widgets, email and text messages, and approvals by more than one person.
+Browsing or searching entries, trash and expired entries, managing agents, chat, windows, widgets, and approvals by more than one person.
 
 ## Still to check, in step 1
 
@@ -240,8 +266,9 @@ Browsing or searching entries, trash and expired entries, managing agents, chat,
 2. The address is `my.mcpawareness.com`.
 3. We host our own ntfy server.
 4. Awareness gets a tool for approving in chat, with the notification's code and a one-time code.
-5. The page and the notification both say when an action is destructive, and say nothing when it isn't.
+5. Notifications by ntfy, email or text message, each able to include the details and a link to the page.
+6. The page and the notification both say when an action is destructive, and say nothing when it isn't.
 
 ## Sources
 
-Read 2026-12-29: WorkOS on [step-up sign-in](https://workos.com/blog/step-up-authentication), [passkeys](https://workos.com/docs/authkit/passkeys), [Connect applications](https://workos.com/docs/authkit/connect/oauth) and [pricing](https://workos.com/pricing); the [WebAuthn standard](https://www.w3.org/TR/webauthn-3/); [RFC 6238](https://www.rfc-editor.org/rfc/rfc6238) on one-time codes; [OWASP on authorizing transactions](https://cheatsheetseries.owasp.org/cheatsheets/Transaction_Authorization_Cheat_Sheet.html); ntfy on [publishing and limits](https://docs.ntfy.sh/publish/) and [privacy](https://docs.ntfy.sh/privacy/).
+Read 2026-12-29: WorkOS on [step-up sign-in](https://workos.com/blog/step-up-authentication), [passkeys](https://workos.com/docs/authkit/passkeys), [Connect applications](https://workos.com/docs/authkit/connect/oauth) and [pricing](https://workos.com/pricing); the [WebAuthn standard](https://www.w3.org/TR/webauthn-3/); [RFC 6238](https://www.rfc-editor.org/rfc/rfc6238) on one-time codes; Twilio on [registering to send texts in the US](https://www.twilio.com/docs/messaging/compliance/a2p-10dlc); [OWASP on authorizing transactions](https://cheatsheetseries.owasp.org/cheatsheets/Transaction_Authorization_Cheat_Sheet.html); ntfy on [publishing and limits](https://docs.ntfy.sh/publish/) and [privacy](https://docs.ntfy.sh/privacy/).
