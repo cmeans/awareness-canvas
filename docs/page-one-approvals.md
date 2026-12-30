@@ -106,9 +106,20 @@ An approval nobody sees just expires, so the page needs a way to reach you. [ntf
 
 **What it sends:** "Awareness: something needs your approval", and tapping it opens the page. It never names entries, agents or counts. ntfy.sh keeps messages for about 12 hours (longer in its backups), and they can also pass through Google's and Apple's notification services.
 
-**It never carries an Approve button.** Anyone who learns the address (ntfy calls it a "topic") can read its messages or send fake ones. A fake can't do harm here: a passkey only works on our real page.
+**It never carries an Approve button.** The notification is only a pointer to the page.
 
-**Setting it up:** on the page, choose "Send to my phone". Awareness makes up a long random topic, shows it as a QR code, and sends a test. It's off until you turn it on, and agents can't see or change it.
+**Could someone send a fake one?** Yes, if they learn your topic (ntfy's word for the address messages go to). It's long and random, so it can't be guessed, but it can leak: from a screenshot, a borrowed phone, or ntfy's own servers and logs.
+
+| A fake notification could | What stops it, or doesn't |
+|---|---|
+| Get an approval through a copy of our page | It can't. A passkey made for our address doesn't work on any other |
+| Lead you to a false sign-in page | Possible, as with any phishing message. A stolen sign-in could show what's waiting and decline it. It couldn't approve, or add a passkey, because both need one you already have |
+| Reach someone who has no passkey yet | The weak moment: a stolen sign-in could add the first one. So notifications can be turned on only after a passkey is set up |
+| Bother you | Possible. "New topic" on the page gives you a fresh one, and the old one stops mattering |
+
+To shut fakes out properly, only our server may be allowed to send to the topic. ntfy supports that on a server of our own, or with a paid ntfy.sh account that reserves the topics. For the first 10 people the long random topic is enough, given the table above. We should lock sending before the beta grows, or before notifications say anything more than "open the page".
+
+**Setting it up:** on the page, choose "Send to my phone". Awareness makes up a long random topic, shows it as a QR code, and sends a test. It's available once you have a passkey, and off until you turn it on, and agents can't see or change it.
 
 **Limits to plan for:**
 - ntfy.sh allows 250 messages a day per sender, and our whole server counts as one sender. That's fine for the first 10 people with approvals only. Beyond that we need a paid ntfy account or our own ntfy server.
@@ -182,7 +193,7 @@ Browsing or searching entries, trash and expired entries, managing agents, chat,
 
 1. **Awareness checks the passkey itself** (option A)?
 2. **The address:** `my.mcpawareness.com`?
-3. **ntfy.sh to begin with,** and our own ntfy server or a paid account when we outgrow it?
+3. **ntfy.sh to begin with,** then our own ntfy server or a paid account, where only we can send, before the beta grows past the first 10?
 
 ## Sources
 
