@@ -46,7 +46,7 @@ These prove the fundamental architecture: UI components can read and write Aware
 - The AI can interpret, filter, and transform data before rendering
 - Every widget interaction is contextual — the AI knows what the user asked for
 
-**Widgets are sandboxed.** AI-generated JSX runs in an iframe sandbox. Widgets can't access the parent page, local storage, or other widgets directly. Communication happens through a postMessage protocol. They're served from a different address than the site's own pages, so a widget can never use the person's sign-in or passkey.
+**Widgets are sandboxed.** AI-generated JSX runs in an iframe sandbox. Widgets can't access the parent page, local storage, or other widgets directly. Communication happens through a postMessage protocol. They're served from a different address than the site's own pages, so a widget can never use the person's sign-in.
 
 **Layout persists.** Widget positions, sizes, and component code are saved. Options:
 - Local storage (simplest, single device)

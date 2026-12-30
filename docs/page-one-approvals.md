@@ -37,7 +37,8 @@ This page is the first piece of awareness-canvas.
   │   • "Test note"                     Jun 2        │
   │                              Read them in full ▸ │
   │                                                  │
-  │  [ Don't delete ]        [ Approve with passkey ]│
+  │  Code from your authenticator app: [           ] │
+  │  [ Don't delete ]                     [ Approve ]│
   └──────────────────────────────────────────────────┘
 
   Earlier: 2 approved, 1 declined ▸
@@ -56,7 +57,7 @@ The server writes every line except the entry titles. Those come from agents, so
 1. You ask an agent to delete something for good. The agent asks Awareness.
 2. Awareness records exactly which entries, deletes nothing, and gives the agent a link for you. The agent can't choose the wording on the page.
 3. Your phone buzzes, if you've turned that on. The link in the chat works too.
-4. You open the page, read what will happen, and touch the fingerprint reader (or use your face or device PIN).
+4. You open the page, read what will happen, type the six-digit code from your authenticator app, and choose Approve.
 5. Awareness deletes exactly those entries. The agent can check the result.
 
 "Not now" needs no button: a request left alone expires after 24 hours and nothing happens. If any of the entries changes after the request was made, the request is canceled and has to be made again.
@@ -75,45 +76,49 @@ At first, only what can't be undone:
 
 The first two "yes" rows are part of the safe-deletion work, which Chris hasn't approved for building yet. The page can be built and tested with a harmless test request before then.
 
-## Signing in, and the passkey
+## Signing in, and the code
 
 These are two separate things:
 
 - **Signing in** says whose page this is. It uses the same account as today (WorkOS, or whichever OpenID Connect provider a self-hosted server uses). It lets you see what's waiting and decline it.
-- **The passkey** says yes. It's asked for every time, for that one request.
+- **The code** says yes. It's a six-digit code from an authenticator app, typed on this page, and it's asked for every time.
 
-### Three ways to do the passkey
+**The code is only ever typed on the page, never in a chat.** In a chat, an agent could describe one thing and use the code for another. On the page, the server itself says what the code approves. The page, the notification and the agent's instructions all say so.
 
-| | How | Good | Not so good |
-|---|---|---|---|
-| **A. Awareness checks the passkey itself** (recommended) | The browser's standard passkey support, checked by our server | Always a fingerprint, face or PIN. Tied to the one request being approved. Works with any sign-in provider, so self-hosted servers get it too. No fee | We store the public half of each passkey, and we handle lost ones |
-| **B. WorkOS asks you to sign in again** | Their "fresh sign-in" feature | Least code | It repeats the way you first signed in. For someone who used Google or an emailed code, that's no passkey. It proves you signed in recently, not what you approved. WorkOS only |
-| **C. Turn on passkeys at WorkOS** | Passkeys as a way to sign in | WorkOS stores them | Same limits as B, and WorkOS advises a custom domain first, listed at $99 a month |
+### Why a code, and not a passkey
 
-A is the only one where the "yes" belongs to one exact request.
+The first plan used passkeys. A first try on 2026-12-29, with Firefox and KeePassXC on Linux, didn't get one added after more than an hour, even with help. That can't be the only way to approve things in something meant for anyone.
 
-### Setting up, and losing, a passkey
+| | Code typed on our page (chosen) | Passkey (optional, later) |
+|---|---|---|
+| Setting up | Scan a QR code, type one code to confirm | Depends on the browser, device and password app |
+| Familiar | Yes, it's how many sites do two-factor sign-in | Less so |
+| Works in | Any authenticator app, and password apps such as KeePass | Many, with gaps |
+| A fake page | Could trick someone into typing a code | Doesn't work |
+| If our database leaked | The secret behind the codes has to be readable by our server, so it's stored encrypted, with the key kept outside the database | Only a public half is stored |
 
-- **First passkey:** right after a fresh sign-in, on the page. Awareness then tells you in your next briefing, and by notification if that's on.
-- **More passkeys:** need approval with one you already have. The page suggests adding a second. Many phones and password managers copy passkeys to your other devices anyway.
-- **All lost:** for the beta, the person running the server resets it with a command, after checking it's really you. Self-service recovery comes later, with a waiting period and notices, because recovery is the usual way around a strong lock.
+Passkeys can be added later for people who like them.
 
-- **If you die or can't act:** someone you trust needs a way in that doesn't depend on knowing how Awareness works. With the passkey in a password file they can already open, and a note there saying what it's for, they have one. Your sign-in account needs to be in there too. The setup page suggests this. A proper "someone I trust" feature is for later, and the person running the server needs a stand-in as well, because they're the one who resets lost passkeys.
+### Rules for the code
 
-**What the first try taught us** (2026-12-29, Firefox and KeePassXC on Linux). An experienced user got stuck adding a passkey, and had also forgotten one made nine months earlier for another site, whose other half turned out to be missing. So the page has to:
-- say what's about to happen before the browser's own message appears, and what to do if it says "Touch your security key" and you don't have one: cancel it, and check that your password app is connected and has passkeys turned on;
-- list each passkey with a name, the app it was saved in, when it was added and when it was last used;
-- offer a quick "test my passkey", so a missing one is found before it's needed, and suggest a second one as a backup.
+- Each code works once, for one request, and for about 30 seconds (a little longer, to allow for clocks that are slightly off).
+- Five wrong codes in a row stop approvals for 15 minutes, and you're told.
+- Requests are approved one at a time. There's no "approve all".
 
-Setting up has to work for people who have never heard of a passkey. If the first testers get stuck here too, we need an easier way to approve before the beta grows.
+### Setting up, and losing your phone
+
+- **Setting up:** right after a fresh sign-in, scan the QR code and type one code to confirm. Awareness tells you in your next briefing that approvals were set up.
+- **Backup codes:** you get ten, each usable once, to print or keep with your passwords.
+- **A new phone or app:** needs a current code or a backup code.
+- **Everything lost:** for the beta, the person running the server resets it with a command, after checking it's really you. Self-service recovery comes later, with a waiting period and notices, because recovery is the usual way around a strong lock.
+- **If you die or can't act:** someone you trust needs a way in that doesn't depend on knowing how Awareness works. If your sign-in and this code are in a password file they can already open, or the backup codes are with your papers, they have one. The setup page suggests this, with a short note saying what Awareness is. A proper "someone I trust" feature is for later, and the person running the server needs a stand-in as well, because they're the one who does the resets.
 
 ### What stops an agent
 
 - An agent's keys and tokens are refused by the page and everything behind it. Only a browser sign-in made on the site counts.
-- Agents have no tool that approves, adds a passkey or changes notification settings.
-- Each passkey check is made for one request, works once and lasts five minutes.
-- **Any passkey app works, including the one you already use.** People should keep this passkey where they keep everything else, so that they, or someone they trust, can find it. Some apps ask for less at the moment of approval: KeePassXC, for example, only shows a box to click while its database is unlocked, and our server can't tell. Something controlling the computer's mouse could click it. The setup page says so in a sentence, and suggests approving from a phone that asks for a fingerprint, or setting the app to lock itself quickly. It doesn't tell anyone to switch apps.
-- **What this can't stop:** something that fully controls your computer and browser while you're setting up your first passkey, or that shows you a false screen while you approve. The first-passkey notice is there so you'd find out.
+- Agents have no tool that approves, sets up codes or changes notification settings. A code sent through an agent's tool is refused.
+- **Where the codes are kept matters.** An agent that can read your authenticator app, or a password file while it's unlocked, could make a code. The setup page says so in a sentence, and suggests a phone. It doesn't tell anyone to switch apps.
+- **What this can't stop:** something that fully controls your computer and browser while you're setting up codes, or that shows you a false screen while you approve. The setup notice is there so you'd find out.
 
 ## Notifications with ntfy
 
@@ -132,12 +137,12 @@ The server picks the message, by the same rule as the page. It never names entri
 
 | A fake notification could | What stops it, or doesn't |
 |---|---|
-| Get an approval through a copy of our page | It can't. A passkey made for our address doesn't work on any other |
-| Lead you to a false sign-in page | Possible, as with any phishing message. A stolen sign-in could show what's waiting and decline it. It couldn't approve, or add a passkey, because both need one you already have |
-| Reach someone who has no passkey yet | The weak moment: a stolen sign-in could add the first one. So notifications can be turned on only after a passkey is set up |
+| Get an approval through a copy of our page | Possible, but hard: someone would have to trick you into signing in and typing a code there, and use both within about 30 seconds, for a request that's already waiting. The page tells you to check the address, and optional passkeys would close this |
+| Lead you to a false sign-in page | Possible, as with any phishing message. A stolen sign-in could show what's waiting and decline it. It couldn't approve anything without a code |
+| Reach someone who hasn't set up codes yet | The weak moment: a stolen sign-in could set them up. So notifications can be turned on only after codes are set up |
 | Let someone else read your messages | Only if your topic leaks, and all they'd learn is that something is waiting. "New topic" on the page gives you a fresh one |
 
-**Setting it up:** on the page, choose "Send to my phone". Awareness makes up a long random topic, shows it as a QR code, and sends a test. It's available once you have a passkey, and off until you turn it on, and agents can't see or change it.
+**Setting it up:** on the page, choose "Send to my phone". Awareness makes up a long random topic, shows it as a QR code, and sends a test. It's available once codes are set up, and off until you turn it on, and agents can't see or change it.
 
 **Limits to plan for:**
 - **iPhones:** Apple only allows instant notifications through the app maker's own server. So our server tells ntfy.sh that a message is waiting, sending only its id and a scrambled form of the topic. The phone then fetches the message from us.
@@ -157,16 +162,16 @@ Order: approvals first, then critical alerts, then reminders.
 **In mcp-awareness (the server):**
 - Requests: made by an agent's tool, and approved, declined, expired or canceled. Approving and doing the action happen in one database transaction.
 - Browser sign-in. The server does the exchange with the sign-in provider and gives the browser only a protected cookie, never a token.
-- Passkeys, using the open source Python library `webauthn` (BSD license).
+- Codes: the standard kind every authenticator app uses (TOTP, RFC 6238), and backup codes stored only as hashes.
 - The ntfy sender.
 - A small web API, only what the page uses:
 
 | Call | Does |
 |---|---|
-| `GET /site/me` | Who's signed in, and whether a passkey is set up |
+| `GET /site/me` | Who's signed in, and whether codes are set up |
 | `GET /site/requests`, `GET /site/requests/{id}` | What's waiting, and the details |
-| `POST /site/requests/{id}/challenge`, `.../approve`, `.../decline` | The passkey check, yes, no |
-| `GET, POST, DELETE /site/passkeys` | List, add, remove |
+| `POST /site/requests/{id}/approve`, `.../decline` | Yes (with a code), no |
+| `POST /site/codes/setup`, `.../confirm`, `.../backup` | Set up codes, confirm, new backup codes |
 | `GET, PUT /site/notifications`, `POST .../test` | ntfy settings |
 | `/site/signin`, `/site/callback`, `/site/signout` | Signing in and out |
 
@@ -180,18 +185,18 @@ This is separate from the REST API for scripts in [#307](https://github.com/cmea
 
 ## Its address
 
-The page needs its own address, and passkeys belong to it permanently: change it, and everyone sets up again.
+The page needs its own address that people learn to recognize, and that any later passkeys would be tied to.
 
-**`my.mcpawareness.com`**, for this page and the ones after it (expired and trash, your agents, browse and export). Widgets written by an AI, when they come, get a different address, so they can never use your sign-in or your passkey.
+**`my.mcpawareness.com`**, for this page and the ones after it (expired and trash, your agents, browse and export). Widgets written by an AI, when they come, get a different address, so they can never use your sign-in.
 
 ## Order of work
 
 Each step is its own pull request, off until switched on.
 
-1. **Try it out** (throwaway): sign in, add a passkey and approve a dummy request, on a phone and a laptop. This answers the open checks below.
+1. **Try it out** (throwaway): set up codes and approve a dummy request, on a phone and a laptop.
 2. Server: requests, with the harmless test request only.
 3. Server: browser sign-in.
-4. Server: passkeys.
+4. Server: codes and backup codes.
 5. The page itself.
 6. Our own ntfy server, and sending to it.
 7. Connect "delete for good", once safe deletion is approved.
@@ -204,18 +209,17 @@ Browsing or searching entries, trash and expired entries, managing agents, chat,
 
 ## Still to check, in step 1
 
-- Whether WorkOS honors a forced fresh sign-in through its standard OpenID Connect route. Its documentation describes it for its own route. If not, we use that route for the first passkey only.
+- Whether WorkOS honors a forced fresh sign-in through its standard OpenID Connect route. Its documentation describes it for its own route. If not, we use that route for setting up codes only.
 - That a sign-in on the site finds the same Awareness user as the same person's sign-in from a chat app.
-- Passkeys on the phones and browsers the first testers use, and which password managers really ask each time.
 - How long our backups are kept, so the page can say so.
 
 ## Decided by Chris, 2026-12-29
 
-1. Awareness checks the passkey itself (option A).
+1. Approvals use a one-time code, typed on our page next to the details. This replaces the passkey, which Chris had agreed to before the trial.
 2. The address is `my.mcpawareness.com`.
 3. We host our own ntfy server.
 4. The page and the notification both say when an action is destructive, and say nothing when it isn't.
 
 ## Sources
 
-Read 2026-12-29: WorkOS on [step-up sign-in](https://workos.com/blog/step-up-authentication), [passkeys](https://workos.com/docs/authkit/passkeys), [Connect applications](https://workos.com/docs/authkit/connect/oauth) and [pricing](https://workos.com/pricing); the [WebAuthn standard](https://www.w3.org/TR/webauthn-3/); [py_webauthn](https://github.com/duo-labs/py_webauthn); ntfy on [publishing and limits](https://docs.ntfy.sh/publish/) and [privacy](https://docs.ntfy.sh/privacy/).
+Read 2026-12-29: WorkOS on [step-up sign-in](https://workos.com/blog/step-up-authentication), [passkeys](https://workos.com/docs/authkit/passkeys), [Connect applications](https://workos.com/docs/authkit/connect/oauth) and [pricing](https://workos.com/pricing); the [WebAuthn standard](https://www.w3.org/TR/webauthn-3/); [RFC 6238](https://www.rfc-editor.org/rfc/rfc6238) on one-time codes; [OWASP on authorizing transactions](https://cheatsheetseries.owasp.org/cheatsheets/Transaction_Authorization_Cheat_Sheet.html); ntfy on [publishing and limits](https://docs.ntfy.sh/publish/) and [privacy](https://docs.ntfy.sh/privacy/).
