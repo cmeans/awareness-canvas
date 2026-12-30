@@ -24,7 +24,7 @@ npm run lint                     # oxlint, and Prettier's formatting check
 npm run format                   # fix the formatting
 npm run typecheck
 npm test                         # unit tests: src/**/*.test.{ts,tsx}
-npm run test:browser             # build, then test the build in Chromium: e2e/
+npm run test:browser             # build, then test the build in Chromium (CI adds WebKit): e2e/
 npx playwright test -g "narrow"  # one browser test, on the last build
 ```
 

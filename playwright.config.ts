@@ -16,5 +16,7 @@ export default defineConfig({
   projects: [
     { name: 'computer', use: devices['Desktop Chrome'] },
     { name: 'phone', use: devices['Pixel 7'] },
+    // Safari's engine. Only in CI, because it doesn't run on every Linux.
+    ...(process.env.CI ? [{ name: 'iphone', use: devices['iPhone 15'] }] : []),
   ],
 })

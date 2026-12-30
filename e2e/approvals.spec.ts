@@ -84,7 +84,7 @@ const states: Record<string, (page: Page) => Promise<void>> = {
   'answer lost': async (page) => {
     await open(page, 'lost')
     await approve(page)
-    await expect(page.getByText('No answer came back.')).toBeVisible()
+    await expect(page.getByText('No clear answer came back.')).toBeVisible()
   },
   approved: async (page) => {
     await open(page, 'destructive')
@@ -233,10 +233,13 @@ test('says that nothing changed when the action fails', async ({ page }) => {
   await expect(codeBox(page)).toHaveValue('')
 })
 
-test('says to try later when the server can’t check', async ({ page }) => {
+test('claims nothing when the server can’t check', async ({ page }) => {
   await open(page, 'unavailable')
   await button(page, 'Decline').click()
-  await expect(page.getByRole('alert')).toContainText('nothing happened')
+  await expect(page.getByText('may or may not have gone through')).toBeVisible()
+  await expect(page.getByText('nothing happened')).toHaveCount(0)
+  await expect(button(page, 'Decline')).toHaveCount(0)
+  await expect(heading(page, 'Test request')).toBeFocused()
 })
 
 test('claims nothing when no answer comes, and can check', async ({ page }) => {
@@ -440,9 +443,10 @@ test('a request that’s gone can’t be answered', async ({ page }) => {
 })
 
 test('the focus stays on the button after a failure', async ({ page }) => {
-  await open(page, 'unavailable')
+  await open(page, 'one')
+  await refuse(page, '**/decline', 400, 'something_new')
   await button(page, 'Decline').click()
-  await expect(page.getByRole('alert')).toContainText('nothing happened')
+  await expect(page.getByRole('alert')).toHaveText('No.')
   await expect(button(page, 'Decline')).toBeFocused()
   await expect(codeBox(page)).toHaveAttribute('aria-invalid', 'false')
 })
@@ -545,4 +549,41 @@ test('a long word in a request doesn’t widen the page', async ({ page }) => {
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(320)
+})
+
+test('coming back with something waiting asks for nothing and moves nothing', async ({
+  page,
+}) => {
+  await open(page, 'one')
+  await codeBox(page).fill('123')
+  const asked: string[] = []
+  page.on('request', (request) => {
+    if (request.url().includes('/site/')) asked.push(request.url())
+  })
+  await comeBack(page)
+  // Long enough for a request to have started
+  await page.waitForTimeout(300)
+  expect(asked).toEqual([])
+  await expect(codeBox(page)).toHaveValue('123')
+})
+
+test('coming back asks the server about one that seems expired', async ({
+  page,
+}) => {
+  await page.clock.install()
+  await open(page, 'one')
+  await codeBox(page).fill('123')
+  await page.clock.setSystemTime(Date.now() + 25 * 60 * 60 * 1000)
+  // The server says it's still waiting: this device's clock was wrong.
+  const answer = page.waitForResponse('**/site/requests?state=waiting*')
+  await comeBack(page)
+  await answer
+  await expect(codeBox(page)).toHaveValue('123')
+  await reply(page, '**/site/requests?state=waiting*', 200, {
+    entries: [],
+    has_more: false,
+  })
+  await comeBack(page)
+  await expect(heading(page, 'Nothing needs your approval')).toBeVisible()
+  await expect(codeBox(page)).toHaveCount(0)
 })

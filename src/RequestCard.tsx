@@ -39,7 +39,7 @@ export function RequestCard({
   const [busy, setBusy] = useState(false)
   const sending = useRef(false)
   const [problem, setProblem] = useState<Problem | null>(null)
-  // No answer came, so nobody here knows whether it happened.
+  // No clear answer came, so nobody here knows whether it happened.
   const [unsure, setUnsure] = useState(false)
   const [answered, setAnswered] = useState(false)
   const heading = useRef<HTMLHeadingElement>(null)
@@ -68,8 +68,10 @@ export function RequestCard({
   }
 
   function explain(error: unknown) {
-    if (!(error instanceof Refused)) {
-      if (!(error instanceof NoAnswer)) console.error(error)
+    // "Unavailable" can mean the server stopped waiting for work that still goes through.
+    if (!(error instanceof Refused) || error.code === 'unavailable') {
+      if (!(error instanceof Refused || error instanceof NoAnswer))
+        console.error(error)
       setUnsure(true)
       heading.current?.focus()
       return
@@ -110,11 +112,6 @@ export function RequestCard({
       case 'action_failed':
         setProblem({
           text: 'Your code was right, but this couldn’t be done. Nothing was changed. You can try again with a new code.',
-        })
-        return
-      case 'unavailable':
-        setProblem({
-          text: 'Awareness can’t check right now, so nothing happened. Try again in a moment.',
         })
         return
       default:
@@ -191,7 +188,7 @@ export function RequestCard({
 
       {waiting && unsure && (
         <div role="alert" className="mt-5">
-          <p className="font-semibold">No answer came back.</p>
+          <p className="font-semibold">No clear answer came back.</p>
           <p>
             This may or may not have gone through. Check before you try again.
           </p>
