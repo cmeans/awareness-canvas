@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 Chris Means
+
+// The page's side of docs/site-api.md.
+
+export type Party = { id: string; basis: string }
+
+export type ApprovalRequest = {
+  id: string
+  number: number
+  state: string
+  title: string
+  details: string
+  destructive: boolean
+  created: string
+  expires: string
+  requestedBy: Party | null
+  decided: string | null
+  decidedBy: Party | null
+}
+
+export type Me = {
+  name: string
+  codesSetUp: boolean
+  lockedUntil: string | null
+}
+
+/** The server said no, and said why. */
+export class Refused extends Error {
+  readonly code: string
+  readonly triesLeft: number | null
+  readonly until: string | null
+  readonly request: ApprovalRequest | null
+
+  constructor(error: Record<string, unknown>) {
+    super(
+      typeof error.message === 'string' ? error.message : 'The server refused.',
+    )
+    this.code = String(error.code)
+    this.triesLeft =
+      typeof error.tries_left === 'number' ? error.tries_left : null
+    this.until = isTime(error.until) ? error.until : null
+    this.request = isObject(error.request) ? readRequest(error.request) : null
+  }
+}
+
+/** No answer, or none that makes sense: whatever was asked for may or may not have happened. */
+export class NoAnswer extends Error {}
+
+export async function getMe(): Promise<Me> {
+  const me = await call('/site/me')
+  if (typeof me.name !== 'string') throw new NoAnswer()
+  return {
+    name: me.name,
+    codesSetUp: me.codes_set_up === true,
+    lockedUntil: isTime(me.approvals_locked_until)
+      ? me.approvals_locked_until
+      : null,
+  }
+}
+
+export async function getRequests(
+  state: 'waiting' | 'answered',
+  limit: number,
+  offset = 0,
+) {
+  const list = await call(
+    `/site/requests?state=${state}&limit=${limit}&offset=${offset}`,
+  )
+  if (!Array.isArray(list.entries)) throw new NoAnswer()
+  return {
+    requests: list.entries.map(readRequest),
+    hasMore: list.has_more === true,
+  }
+}
+
+export async function getRequest(id: string): Promise<ApprovalRequest> {
+  return readRequest(await call(path(id)))
+}
+
+export async function approve(
+  id: string,
+  code: string,
+): Promise<ApprovalRequest> {
+  return readRequest(await call(`${path(id)}/approve`, { code }))
+}
+
+export async function decline(id: string): Promise<ApprovalRequest> {
+  return readRequest(await call(`${path(id)}/decline`, {}))
+}
+
+/** The request a link asks for. Anyone can write a link, so only a UUID counts. */
+export function linkedId(search: string): string | null {
+  const id = new URLSearchParams(search).get('request')
+  if (id === null) return null
+  return /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id) ? id : ''
+}
+
+const path = (id: string) => `/site/requests/${encodeURIComponent(id)}`
+
+async function call(
+  address: string,
+  body?: object,
+): Promise<Record<string, unknown>> {
+  // The server gives up on its own database after 20 seconds, and says so.
+  let response: Response
+  let reply: unknown
+  try {
+    response = await fetch(address, {
+      signal: AbortSignal.timeout(30_000),
+      ...(body && {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+    })
+    reply = await response.json()
+  } catch {
+    throw new NoAnswer()
+  }
+  if (!isObject(reply)) throw new NoAnswer()
+  if (response.ok) return reply
+  if (isObject(reply.error)) throw new Refused(reply.error)
+  throw new NoAnswer()
+}
+
+function readRequest(value: unknown): ApprovalRequest {
+  if (
+    !isObject(value) ||
+    typeof value.id !== 'string' ||
+    typeof value.number !== 'number' ||
+    typeof value.state !== 'string' ||
+    typeof value.title !== 'string' ||
+    typeof value.details !== 'string' ||
+    !isTime(value.created) ||
+    !isTime(value.expires)
+  ) {
+    throw new NoAnswer()
+  }
+  return {
+    id: value.id,
+    number: value.number,
+    state: value.state,
+    title: value.title,
+    details: value.details,
+    // Only a clear "no" counts: anything else is shown as destructive.
+    destructive: value.destructive !== false,
+    created: value.created,
+    expires: value.expires,
+    requestedBy: readParty(value.requested_by),
+    decided: isTime(value.decided) ? value.decided : null,
+    decidedBy: readParty(value.decided_by),
+  }
+}
+
+function readParty(value: unknown): Party | null {
+  if (!isObject(value) || typeof value.id !== 'string') return null
+  return { id: value.id, basis: String(value.basis) }
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isTime(value: unknown): value is string {
+  return typeof value === 'string' && !Number.isNaN(Date.parse(value))
+}

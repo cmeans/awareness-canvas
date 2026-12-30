@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 Chris Means -->
 # Page one: approvals
 
-**Status:** approved by Chris, 2026-12-30. Built so far: step 2 (requests on the server, in mcp-awareness, off by default), and an empty page to build step 5 on.
+**Status:** approved by Chris, 2026-12-30. Built so far: steps 2 and 3 (requests, and signing in on the site, both in mcp-awareness), and the page itself (part of step 5) against a made-up server.
 
 ## What it's for
 

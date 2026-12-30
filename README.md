@@ -13,7 +13,7 @@ Over time, your canvas becomes your personalized dashboard — not because you c
 
 ## Status
 
-**Just started.** The first piece is a plain web page for approving things that can't be undone: see [docs/page-one-approvals.md](docs/page-one-approvals.md). So far there's only an empty page to build it on. The chat panel and canvas described here come later: see [docs/design.md](docs/design.md).
+**Just started.** The first piece is a plain web page for approving things that can't be undone: see [docs/page-one-approvals.md](docs/page-one-approvals.md). The page works against a made-up server so far, and can't set up codes yet. The chat panel and canvas described here come later: see [docs/design.md](docs/design.md).
 
 ## How it works
 
@@ -39,6 +39,8 @@ You need Node 24, or 22.12 or later in the 22 series.
 npm ci
 npm run dev
 ```
+
+The page then talks to a made-up server on your own computer (`fake/api.ts`). Add `/site/fake` to the address to choose what the page finds: a destructive request, no codes set up, a server that's down, and so on. The code is always `123456`.
 
 [CLAUDE.md](CLAUDE.md) lists the other commands and the rules for the page. [docs/site-api.md](docs/site-api.md) describes how the page talks to the server.
 
