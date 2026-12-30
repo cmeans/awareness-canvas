@@ -107,7 +107,7 @@ Some replies don't have this body: a refused `Origin`, an unknown address or met
 | `locked` | 429 | Five wrong codes in a row | `until` |
 | `not_found` | 404 | This person has no such request | |
 | `not_waiting` | 409 | Already answered, canceled or expired | `request`, as it is now |
-| `unavailable` | 503 | The server can't answer right now. After an approve or decline, it may still have gone through: ask for the request again before trying again | |
+| `unavailable` | 503 | The server can't answer right now. After an approve or decline, it may still have gone through: ask for the request again before trying again. The same goes for no reply at all | |
 | `action_failed` | 500 | The code was right, but the action failed. Nothing was changed and the request is still waiting | |
 
 ## The page itself
