@@ -139,9 +139,9 @@ A published version never changes: a fix is a new version. The repository's sett
 
 To make a release:
 
-1. Set the version in a pull request: `npm version <version> --no-git-tag-version`.
+1. Set the version in a pull request: `npm version <version> --no-git-tag-version`. Its body says that approving it releases the version.
 2. Once it's merged, tag that commit on `main` as `v<version>` and push the tag. `.github/workflows/release.yml` builds and tests the page, and prepares the release as a draft.
-3. The maintainer reads the draft and publishes it.
+3. Check the draft's files against its SHA-256, then publish it. That can't be undone.
 
 ## Not settled yet
 

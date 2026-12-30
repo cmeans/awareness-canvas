@@ -40,7 +40,7 @@ npx playwright test -g "narrow"  # one browser test, on the last build
 
 ## Releases
 
-`docs/site-api.md` ("How a build reaches the server") has the steps. Dev may push the tag of a version the maintainer agreed to. Only the maintainer publishes the release.
+`docs/site-api.md` ("How a build reaches the server") has the steps. The maintainer's approval of a version's pull request covers the whole release: Dev then pushes the tag, checks the draft's files and publishes it.
 
 ## Pull requests
 
