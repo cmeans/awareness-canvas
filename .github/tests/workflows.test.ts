@@ -379,23 +379,28 @@ test('a pull request can’t change these workflows for itself, or run its code 
   }
 })
 
-// The stand-in answers whatever a job may do. GitHub refuses a call its job has no
+// The stand-in answers whatever a job may do. GitHub refuses a write its job has no
 // permission for, and a job's own list replaces the workflow's.
-test('each job has the permissions its script needs, and no more', () => {
+test('each job has the permissions we chose, and no others', () => {
   const permissions = (name: string) => {
     const found: Record<string, string[]> = {}
     let job = 'all'
     let list: string[] | undefined
+    let indent = 0
     for (const line of workflow(name).split('\n')) {
-      const [text = ''] = line.split(' #')
+      const text = line
+        .replace(/(^| +)#.*$/, '')
+        .replaceAll(/['"]/g, '')
+        .trimEnd()
+      if (!text) continue
       job = /^ {2}([\w-]+):$/.exec(text)?.[1] ?? job
       if (/^ *permissions:/.test(text)) {
-        list = found[text.startsWith(' ') ? job : 'all'] = []
+        indent = text.search(/\S/)
+        list = found[indent ? job : 'all'] = []
         // Something on the same line, such as write-all
         const rest = text.split('permissions:')[1]?.trim()
         if (rest) list.push(rest)
-      } else if (list && /^ +[\w-]+: (read|write|none)$/.test(text))
-        list.push(text.trim())
+      } else if (list && text.search(/\S/) > indent) list.push(text.trim())
       else list = undefined
     }
     return found
