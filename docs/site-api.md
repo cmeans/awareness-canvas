@@ -108,7 +108,7 @@ Some replies don't have this body: a refused `Origin`, an unknown address or met
 | `signed_out` | 401 | Not signed in, or the sign-in ended | |
 | `fresh_sign_in_needed` | 403 | Sign in again first | |
 | `codes_not_set_up` | 409 | Approving needs codes, and there are none yet | |
-| `code_needed` | 409 | `setup` came without a code, and codes are already set up. Not a wrong try | |
+| `code_needed` | 409 | `setup` came without a code, or with only spaces or hyphens, and codes are already set up. Not a wrong try | |
 | `setup_ended` | 409 | `confirm` came with no setup started, or too late. Not a wrong try | |
 | `codes_unreadable` | 409 | The server's key for codes was changed or lost, so none can work. Whoever runs the server has to reset them. Any call with a code can get this | |
 | `bad_request` | 400 | A list call without a valid `state`, `limit` (at most 100) or `offset`, or a body that didn't arrive whole | |

@@ -71,6 +71,11 @@ const states: Record<string, (page: Page) => Promise<void>> = {
     await button(page, 'Start').click()
     await expect(page.getByRole('alert')).toContainText('sign in again first')
   },
+  'codes not offered': async (page) => {
+    await open(page, 'no-key')
+    await button(page, 'Start').click()
+    await expect(page.getByRole('alert')).toContainText('Ask whoever runs it')
+  },
   locked: async (page) => {
     await open(page, 'locked')
     await expect(page.getByRole('alert')).toContainText('five wrong codes')
@@ -265,6 +270,15 @@ test('moving to another app, or stopping halfway', async ({ page }) => {
   await page.getByLabel('Code from the new app').fill('123456')
   await button(page, 'Finish').click()
   await expect(listed(page)).toHaveCount(10)
+})
+
+test('a code of only hyphens counts as none', async ({ page }) => {
+  await open(page, 'one')
+  const form = section(page, 'Use another app or phone')
+  await form.getByLabel('Code from your old app').fill('-')
+  await form.getByRole('button', { name: 'Start' }).click()
+  await expect(form.getByRole('alert')).toHaveText('Type a code first.')
+  await expect(form.getByLabel('Code from your old app')).toBeFocused()
 })
 
 test('coming back from the authenticator app moves nothing', async ({

@@ -13,6 +13,7 @@ import {
   type Me,
   newBackupCodes,
   NoAnswer,
+  NotOffered,
   Refused,
   type Setup,
   setUpCodes,
@@ -379,6 +380,12 @@ function CodeForm({
   }
 
   function explain(error: unknown) {
+    if (error instanceof NotOffered) {
+      setProblem({
+        text: 'This server can’t work with codes yet. Ask whoever runs it to turn them on.',
+      })
+      return
+    }
     if (!(error instanceof Refused) || error.code === 'unavailable') {
       if (!(error instanceof Refused || error instanceof NoAnswer))
         console.error(error)
@@ -408,6 +415,11 @@ function CodeForm({
       case 'code_needed':
         // Set up meanwhile, in another tab or on another device
         onMe({ codesSetUp: true })
+        if (needsCode) {
+          // Only spaces or hyphens were typed.
+          setProblem({ text: 'Type a code first.', withCode: true })
+          input.current?.focus()
+        }
         return
       case 'setup_ended':
         setProblem({

@@ -596,14 +596,31 @@ test('coming back asks the server about one that seems expired', async ({
   await expect(heading(page, 'Nothing needs your approval')).toBeVisible()
 })
 
+test('one that expired leaves the keyboard focus alone elsewhere on the page', async ({
+  page,
+}) => {
+  await openLate(page, 'one')
+  const answer = page.waitForResponse(one)
+  await comeBack(page)
+  const request = await (await answer).json()
+  await reply(page, one, 200, { ...request, state: 'expired' })
+  await button(page, 'Sign out').focus()
+  await comeBack(page)
+  await expect(
+    heading(page, 'Expired: nothing happened Test request'),
+  ).toBeVisible()
+  await expect(button(page, 'Sign out')).toBeFocused()
+})
+
 test('coming back never undoes an answer given meanwhile', async ({ page }) => {
   await openLate(page, 'one')
   let release = () => {}
   const held = new Promise<void>((resolve) => (release = resolve))
   await page.route(one, async (route) => {
     const response = await route.fetch()
+    const json = { ...(await response.json()), state: 'expired' }
     await held
-    await route.fulfill({ response })
+    await route.fulfill({ response, json })
   })
   const asked = page.waitForRequest(one)
   await comeBack(page)
