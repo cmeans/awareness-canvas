@@ -12,7 +12,7 @@ Over time, your canvas becomes your personalized dashboard — not because you c
 
 ## Status
 
-**Planning phase.** See [docs/design.md](docs/design.md) for the architecture and approach.
+**Planning phase.** The first piece is a plain web page for approving things that can't be undone: see [docs/page-one-approvals.md](docs/page-one-approvals.md). The chat panel and canvas described here come later: see [docs/design.md](docs/design.md).
 
 ## How it works
 
@@ -34,7 +34,7 @@ Over time, your canvas becomes your personalized dashboard — not because you c
 
 `mcp-awareness` is the store — knowledge, intentions, alerts, patterns. It speaks MCP.
 
-`awareness-canvas` is the surface — a web app that talks to Awareness through the AI. The AI is the API layer. The canvas never touches the database directly.
+`awareness-canvas` is the surface — a web app. Its own pages will talk to Awareness directly, and AI-made widgets will go through the AI. Neither touches the database directly.
 
 ## License
 
