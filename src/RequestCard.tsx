@@ -9,10 +9,12 @@ import {
   NoAnswer,
   Refused,
 } from './api.ts'
+import { CodeField } from './CodeField.tsx'
 import { outcome } from './outcome.ts'
 import { button, card, link, mainButton } from './styles.ts'
 import { when } from './when.ts'
 import { Who } from './Who.tsx'
+import { wrongCode } from './wrongCode.ts'
 
 type Problem = { text: string; withCode?: boolean }
 
@@ -232,44 +234,26 @@ export function RequestCard({
         >
           {me.codesSetUp && !locked && (
             <>
-              <label htmlFor={`${ids}-code`} className="block font-medium">
-                {backup ? 'Backup code' : 'Code from your authenticator app'}
-              </label>
-              <p id={`${ids}-hint`} className="text-sm text-quiet">
-                Type it only here, never in a chat with an agent.
-              </p>
-              <input
+              <CodeField
                 id={`${ids}-code`}
-                ref={input}
-                value={code}
-                onChange={(event) => setCode(event.target.value)}
-                autoComplete="one-time-code"
-                inputMode={backup ? 'text' : 'numeric'}
-                autoCapitalize="off"
-                autoCorrect="off"
-                spellCheck={false}
-                maxLength={64}
-                aria-invalid={problem?.withCode === true}
-                aria-describedby={`${ids}-hint ${ids}-problem`}
-                className="mt-1 block w-full max-w-60 rounded-md border border-quiet bg-page px-3 py-2 font-mono text-lg"
+                input={input}
+                code={code}
+                onCode={setCode}
+                backup={backup}
+                onBackup={setBackup}
+                invalid={problem?.withCode === true}
+                problemId={`${ids}-problem`}
               />
-              <button
-                type="button"
-                className={`${link} mt-1 py-1 text-sm`}
-                onClick={() => {
-                  setBackup(!backup)
-                  setCode('')
-                  input.current?.focus()
-                }}
-              >
-                {backup ? 'Use a code from the app' : 'Use a backup code'}
-              </button>
             </>
           )}
           {!me.codesSetUp && (
             <p>
               To approve this, you need codes from an authenticator app, and
-              they aren’t set up yet. You can still decline.
+              they aren’t set up yet.{' '}
+              <a href="/?codes" className={link}>
+                Set up codes
+              </a>
+              . You can still decline.
             </p>
           )}
           {me.codesSetUp && locked && (
@@ -308,12 +292,4 @@ export function RequestCard({
       )}
     </section>
   )
-}
-
-function wrongCode(backup: boolean, triesLeft: number | null): string {
-  const text = backup
-    ? 'That backup code didn’t work. Each one works only once.'
-    : 'That code didn’t work. Each one works once and changes every 30 seconds, so use the newest.'
-  if (triesLeft === null) return text
-  return `${text} ${triesLeft === 1 ? '1 try' : `${triesLeft} tries`} left.`
 }

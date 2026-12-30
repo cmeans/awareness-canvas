@@ -2,11 +2,14 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import {
   approve,
+  asksForCodes,
+  confirmCodes,
   getMe,
   getRequest,
   linkedId,
   NoAnswer,
   Refused,
+  setUpCodes,
 } from './api.ts'
 
 const id = '0b8f2c1e-3d4a-4b5c-8d6e-7f8091a2b3c4'
@@ -106,4 +109,31 @@ test.each([
   [`?request=${id}/approve`, ''],
 ])('the link %j asks for %j', (search, expected) => {
   expect(linkedId(search)).toBe(expected)
+})
+
+test('setting up codes takes only an authenticator address', async () => {
+  const uri = 'otpauth://totp/Awareness:Chris?secret=ABC'
+  const fetched = reply({ secret: 'ABC', uri })
+  expect(await setUpCodes()).toEqual({ secret: 'ABC', uri })
+  expect(fetched.mock.calls[0]?.[1]?.body).toBe('{}')
+  await setUpCodes('123 456')
+  expect(fetched.mock.calls[1]?.[1]?.body).toBe('{"code":"123 456"}')
+  for (const bad of ['https://example.com/', 'javascript:alert(1)', 7]) {
+    reply({ secret: 'ABC', uri: bad })
+    await expect(setUpCodes()).rejects.toThrow(NoAnswer)
+  }
+})
+
+test('backup codes that make no sense count as no answer', async () => {
+  reply({ backup_codes: ['A', 'B'] })
+  expect(await confirmCodes('123456')).toEqual(['A', 'B'])
+  for (const bad of [undefined, [], 'A', ['A', 7]]) {
+    reply({ backup_codes: bad })
+    await expect(confirmCodes('123456')).rejects.toThrow(NoAnswer)
+  }
+})
+
+test('the address says when the codes page is wanted', () => {
+  expect(asksForCodes('?codes')).toBe(true)
+  expect(asksForCodes('?request=codes')).toBe(false)
 })
