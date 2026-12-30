@@ -66,6 +66,13 @@ const states: Record<string, (page: Page) => Promise<void>> = {
     await finish(page, '000000')
     await expect(page.getByRole('alert')).toContainText('4 tries left')
   },
+  'code already used': async (page) => {
+    await open(page, 'one')
+    await makeBackup(page, '654321')
+    await expect(
+      section(page, 'Make new backup codes').getByRole('alert'),
+    ).toContainText('already used that code')
+  },
   'old sign-in': async (page) => {
     await open(page, 'no-codes-stale')
     await button(page, 'Start').click()
@@ -228,6 +235,9 @@ test('codes set up meanwhile in another tab cost no try', async ({ page }) => {
   await expect(heading(page, 'Your codes')).toBeFocused()
   await makeBackup(page, '000000')
   await expect(page.getByText('4 tries left')).toBeVisible()
+  await expect(
+    page.getByLabel('Code from your authenticator app'),
+  ).toHaveAttribute('aria-invalid', 'true')
 })
 
 for (const [reply, says] of [
@@ -387,6 +397,7 @@ for (const [form, label, action] of [
     )
     await expect(box).toHaveValue('')
     await expect(box).toBeFocused()
+    await expect(box).toHaveAttribute('aria-invalid', 'true')
   })
 }
 
