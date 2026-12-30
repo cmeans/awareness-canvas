@@ -81,9 +81,9 @@ The first two "yes" rows are part of the safe-deletion work, which Chris hasn't 
 These are two separate things:
 
 - **Signing in** says whose page this is. It uses the same account as today (WorkOS, or whichever OpenID Connect provider a self-hosted server uses). It lets you see what's waiting and decline it.
-- **The code** says yes. It's a six-digit code from an authenticator app, typed on this page, and it's asked for every time.
+- **The code** says yes. It's a six-digit code from an authenticator app, and it's asked for every time. You type it on this page, or in chat together with a second code (below).
 
-**For now, the code is only ever typed on the page, never in a chat.** In a chat, an agent could describe one thing and use the code for another. On the page, the server itself says what the code approves. The page, the notification and the agent's instructions all say so.
+**A six-digit code by itself is never accepted from a chat.** With only that, an agent could describe one thing and use the code for another. On the page, the server itself says what the code approves. The page, the notification and the agent's instructions all say so.
 
 ### Why a code, and not a passkey
 
@@ -113,14 +113,30 @@ Passkeys can be added later for people who like them.
 - **Everything lost:** for the beta, the person running the server resets it with a command, after checking it's really you. Self-service recovery comes later, with a waiting period and notices, because recovery is the usual way around a strong lock.
 - **If you die or can't act:** someone you trust needs a way in that doesn't depend on knowing how Awareness works. If your sign-in and this code are in a password file they can already open, or the backup codes are with your papers, they have one. The setup page suggests this, with a short note saying what Awareness is. A proper "someone I trust" feature is for later, and the person running the server needs a stand-in as well, because they're the one who does the resets.
 
-### A possible shortcut later: approving in chat
+### Approving in chat
 
-Chris's idea: the notification carries the details straight from our server, plus a short code of its own. In the chat, you type that code and the one from your authenticator app. The agent can't misdescribe the action, because you read it in the notification, and the notification's code ties your yes to that one request. It needs ntfy set up, and it puts the details on your phone's lock screen, so the page comes first.
+Chris's idea, for people who have notifications turned on. The page always works; this saves opening it.
+
+1. The notification carries the details straight from our server, plus a short code for that one request: "Request 47, destructive: delete 3 entries for good: Old router settings, Draft packing list, Test note. To approve in chat: K7QD."
+2. In the chat, you type that code and the six-digit one from your authenticator app.
+3. The agent passes both to a new Awareness tool, `confirm_request(request_code, one_time_code)`. The server checks them, does the action, and replies with what it did.
+
+**Why both codes:** the agent can't misdescribe the action, because you read it in the notification. The request code ties your yes to that request, so the agent can't use your six digits for another one.
+
+Rules, besides the ones for codes above:
+- The server never gives the request code to an agent. The tool that makes a request says only that a notification was sent.
+- If either code is wrong, the tool says only that they didn't match. Wrong tries count toward the same limit of five.
+- A request code works once, and ends when its request does.
+- It's offered only when the whole request fits in the notification. Otherwise the notification says to open the page.
+- Turning it on is a separate choice on the page, because it puts the details on your phone's lock screen.
+- Setting up codes, backup codes and notification settings are never done in chat.
+
+**What it can't stop:** an agent that can also read your notifications has the request code, and could talk you into giving it the six digits. So the notification says: "Only type these codes if you asked for this."
 
 ### What stops an agent
 
 - An agent's keys and tokens are refused by the page and everything behind it. Only a browser sign-in made on the site counts.
-- Agents have no tool that approves, sets up codes or changes notification settings. A code sent through an agent's tool is refused.
+- Agents have no tool that sets up codes or changes notification settings. The one tool that can approve, `confirm_request`, needs two codes that only you have.
 - **Where the codes are kept matters.** An agent that can read your authenticator app, or a password file while it's unlocked, could make a code. The setup page says so in a sentence, and suggests a phone. It doesn't tell anyone to switch apps.
 - **What this can't stop:** something that fully controls your computer and browser while you're setting up codes, or that shows you a false screen while you approve. The setup notice is there so you'd find out.
 
@@ -133,7 +149,7 @@ An approval nobody sees just expires, so the page needs a way to reach you. [ntf
 - "Awareness: a **destructive** action needs your approval. It can't be undone."
 - "Awareness: an action needs your approval."
 
-Both start with a short request number, such as "Request 47", which the page shows too, so you know you're looking at the right one. The server picks the message, by the same rule as the page. It never names entries or agents. If a message and the page disagree, the page is right. It goes through our own server, not the public ntfy.sh.
+Both start with a short request number, such as "Request 47", which the page shows too, so you know you're looking at the right one. The server picks the message, by the same rule as the page. It names no entries or agents, unless you've turned on approving in chat, which needs the details. If a message and the page disagree, the page is right. It goes through our own server, not the public ntfy.sh.
 
 **It never carries an Approve button.** The notification is only a pointer to the page.
 
@@ -203,7 +219,8 @@ Each step is its own pull request, off until switched on.
 4. Server: codes and backup codes.
 5. The page itself.
 6. Our own ntfy server, and sending to it.
-7. Connect "delete for good", once safe deletion is approved.
+7. Approving in chat: details in the notification, and the `confirm_request` tool.
+8. Connect "delete for good", once safe deletion is approved.
 
 **Chris's part:** add the site as an application in WorkOS, add the new addresses in Cloudflare, and deploy the ntfy server. I'd write out each, step by step.
 
@@ -222,7 +239,8 @@ Browsing or searching entries, trash and expired entries, managing agents, chat,
 1. Approvals use a one-time code, typed on our page next to the details. This replaces the passkey, which Chris had agreed to before the trial.
 2. The address is `my.mcpawareness.com`.
 3. We host our own ntfy server.
-4. The page and the notification both say when an action is destructive, and say nothing when it isn't.
+4. Awareness gets a tool for approving in chat, with the notification's code and a one-time code.
+5. The page and the notification both say when an action is destructive, and say nothing when it isn't.
 
 ## Sources
 
