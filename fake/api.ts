@@ -131,6 +131,10 @@ const scenarios: Record<
     () => ({ requests: [request(47, { destructive: undefined })] }),
   ],
   'no-codes': ['Codes aren’t set up', () => ({ codesSetUp: false })],
+  'no-codes-nothing': [
+    'Codes aren’t set up, and nothing is waiting',
+    () => ({ codesSetUp: false, requests: earlier }),
+  ],
   'no-codes-lost': [
     'Codes aren’t set up, and answers get lost on the way',
     () => ({ codesSetUp: false, trouble: 'lost' }),
@@ -324,6 +328,12 @@ function codes(world: World, step: string, code = '') {
   if (step === 'setup') {
     if (world.trouble === 'stale')
       throw new Refusal(403, 'fresh_sign_in_needed', 'Sign in again first.')
+    if (world.codesSetUp && !code.replace(/[\s-]/g, ''))
+      throw new Refusal(
+        409,
+        'code_needed',
+        'Codes are already set up, so this needs one.',
+      )
     if (world.codesSetUp) checkCode(world, code)
     world.settingUp = true
     const secret = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'
@@ -334,9 +344,9 @@ function codes(world: World, step: string, code = '') {
   }
   if (step === 'confirm') {
     if (!world.settingUp)
-      throw new Refusal(409, 'codes_not_set_up', 'Start again.')
+      throw new Refusal(409, 'setup_ended', 'There’s no setup to confirm.')
     // A backup code doesn't confirm a new app.
-    checkCode(world, /[a-z]/i.test(code) ? '' : code, true)
+    checkCode(world, /[a-z]/i.test(code) ? '000000' : code, true)
     world.settingUp = false
     world.codesSetUp = true
   } else checkCode(world, code)
@@ -369,6 +379,10 @@ function checkCode(world: World, code: string, confirming = false) {
     world.triesLeft = 5
     return
   }
+  if (code.replace(/[\s-]/g, '') === '')
+    throw new Refusal(403, 'wrong_code', 'Type a code.', {
+      tries_left: world.triesLeft,
+    })
   world.triesLeft -= 1
   if (world.triesLeft === 0) {
     world.lockedUntil = minutes(15)

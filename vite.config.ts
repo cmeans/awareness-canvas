@@ -52,7 +52,12 @@ export default defineConfig({
     assetsInlineLimit: 0,
     license: { fileName: 'licenses/scripts.md' },
   },
-  preview: { headers: { 'Content-Security-Policy': contentSecurityPolicy } },
+  preview: {
+    headers: {
+      'Cache-Control': 'no-store',
+      'Content-Security-Policy': contentSecurityPolicy,
+    },
+  },
   // Testing Library clears the page between tests only if it finds a global afterEach.
   test: {
     globals: true,

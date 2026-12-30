@@ -1,5 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 Chris Means
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from 'react'
+import { flushSync } from 'react-dom'
 import {
   confirmCodes,
   type Me,
@@ -32,19 +40,36 @@ type Props = {
 /** Setting up codes, moving to another app, and new backup codes. */
 export function Codes({ me, onMe, onSignedOut, onCheck }: Props) {
   const [step, setStep] = useState<Step>({ at: 'start' })
+  // One answer at a time for the whole page: a late one mustn't replace what's shown.
+  const sendingRef = useRef(false)
+  const [busy, setBusy] = useState(false)
   const title = useRef<HTMLHeadingElement>(null)
-  const before = useRef(step.at)
+  const view = `${step.at} ${me.codesSetUp} ${me.lockedUntil !== null}`
+  const before = useRef({ step: step.at, view })
   useEffect(() => {
-    if (before.current !== step.at) title.current?.focus()
-    before.current = step.at
-  }, [step.at])
+    // What had the focus is gone, so take keyboard and screen reader to the new content.
+    if (
+      before.current.step !== step.at ||
+      (before.current.view !== view && document.activeElement === document.body)
+    )
+      title.current?.focus()
+    before.current = { step: step.at, view }
+  }, [step.at, view])
+
+  useEffect(() => {
+    // The browser may keep the page as it is for its Back button, with the secret or the
+    // backup codes on it, even after signing out.
+    const leave = () => flushSync(() => setStep({ at: 'start' }))
+    window.addEventListener('pagehide', leave)
+    return () => window.removeEventListener('pagehide', leave)
+  }, [])
 
   const heading = (text: string) => (
     <h1 ref={title} tabIndex={-1} className="text-2xl font-semibold">
       {text}
     </h1>
   )
-  const shared = { onMe, onSignedOut }
+  const shared = { onMe, onSignedOut, sendingRef, busy, onBusy: setBusy }
   const start = async (code?: string) => {
     const setup = await setUpCodes(code)
     setStep({ at: 'scan', setup, replacing: code !== undefined })
@@ -53,8 +78,10 @@ export function Codes({ me, onMe, onSignedOut, onCheck }: Props) {
   if (step.at === 'backup-codes') {
     return (
       <>
-        {heading(step.newApp ? 'Your codes are set up' : 'New backup codes')}
-        <p className="mt-2 font-semibold">
+        <div className="print:hidden">
+          {heading(step.newApp ? 'Your codes are set up' : 'New backup codes')}
+        </div>
+        <p className="mt-2 font-semibold print:hidden">
           Keep these backup codes now. They’re shown only this once.
         </p>
         <p className="mt-2 print:hidden">
@@ -103,9 +130,9 @@ export function Codes({ me, onMe, onSignedOut, onCheck }: Props) {
           <>
             <p className="mt-2">
               Your new app may or may not be set up. To find out, make new
-              backup codes with a code from the new app. If that works, the new
-              app is set up. If it doesn’t, your old app still works, and you
-              can start again.
+              backup codes with the next code the new app shows, not the one you
+              just used. If that works, the new app is set up. If it doesn’t,
+              try one from the old app. Keep both entries until one has worked.
             </p>
             <button
               type="button"
@@ -181,8 +208,11 @@ export function Codes({ me, onMe, onSignedOut, onCheck }: Props) {
         <p className="mt-4">
           <button
             type="button"
-            className={link}
-            onClick={() => setStep({ at: 'start' })}
+            className={`${link} aria-disabled:opacity-60`}
+            aria-disabled={busy}
+            onClick={() => {
+              if (!sendingRef.current) setStep({ at: 'start' })
+            }}
           >
             {replacing ? 'Stop, and keep the old app' : 'Not now'}
           </button>
@@ -287,6 +317,10 @@ function Back() {
 type FormProps = {
   onMe: (changes: Partial<Me>) => void
   onSignedOut: () => void
+  /** Shared by the forms on the page */
+  sendingRef: RefObject<boolean>
+  busy: boolean
+  onBusy: (busy: boolean) => void
   action: string
   label?: string
   backupWorks?: boolean
@@ -300,6 +334,9 @@ type FormProps = {
 function CodeForm({
   onMe,
   onSignedOut,
+  sendingRef,
+  busy,
+  onBusy,
   action,
   label,
   backupWorks = false,
@@ -311,8 +348,7 @@ function CodeForm({
   const id = useId()
   const [code, setCode] = useState('')
   const [backup, setBackup] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const sending = useRef(false)
+  const [mine, setMine] = useState(false)
   const [problem, setProblem] = useState<{
     text: ReactNode
     withCode?: boolean
@@ -320,7 +356,7 @@ function CodeForm({
   const input = useRef<HTMLInputElement>(null)
 
   async function submit() {
-    if (sending.current) return
+    if (sendingRef.current) return
     const typed = code.trim()
     setCode('')
     if (needsCode && !typed) {
@@ -328,16 +364,18 @@ function CodeForm({
       input.current?.focus()
       return
     }
-    sending.current = true
-    setBusy(true)
+    sendingRef.current = true
+    onBusy(true)
+    setMine(true)
     setProblem(null)
     try {
       await onSubmit(typed)
     } catch (error) {
       explain(error)
     }
-    sending.current = false
-    setBusy(false)
+    sendingRef.current = false
+    onBusy(false)
+    setMine(false)
   }
 
   function explain(error: unknown) {
@@ -367,9 +405,18 @@ function CodeForm({
           ),
         })
         return
+      case 'code_needed':
+        // Set up meanwhile, in another tab or on another device
+        onMe({ codesSetUp: true })
+        return
+      case 'setup_ended':
+        setProblem({
+          text: 'This setup took too long. Load this page again to start over.',
+        })
+        return
       case 'codes_not_set_up':
         setProblem({
-          text: 'This can’t go on: your codes aren’t set up, or the setup took too long. Load this page again.',
+          text: 'Your codes aren’t set up any more. Load this page again.',
         })
         return
       case 'locked':
@@ -421,7 +468,7 @@ function CodeForm({
         className={`${mainButton()} ${needsCode ? 'mt-4' : 'not-first:mt-2'}`}
         aria-disabled={busy}
       >
-        {busy ? 'One moment…' : action}
+        {mine ? 'One moment…' : action}
       </button>
     </form>
   )

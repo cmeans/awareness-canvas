@@ -4,6 +4,7 @@
 
 import { AxeBuilder } from '@axe-core/playwright'
 import { expect, type Page, test } from '@playwright/test'
+import { encode } from 'uqr'
 
 const heading = (page: Page, name: string | RegExp) =>
   page.getByRole('heading', { name })
@@ -119,26 +120,126 @@ test('a request leads to setting up codes, and approving works afterwards', asyn
   await expect(heading(page, 'Approved Test request')).toBeFocused()
 })
 
-test('nothing of the secret or the codes stays behind', async ({ page }) => {
-  const asked: string[] = []
-  page.on('request', (request) => asked.push(request.url()))
+test('nothing of the secret or the codes gets out or stays behind', async ({
+  page,
+}) => {
+  const seen: string[] = []
+  page.on('request', (request) => seen.push(request.url()))
+  page.on('console', (message) => seen.push(message.text()))
   await start(page)
+  const secret = 'JBSWY3DP'
+  seen.push(await page.title(), page.url())
   await finish(page)
   await expect(listed(page)).toHaveCount(10)
-  expect(asked.filter((url) => url.includes('JBSW'))).toEqual([])
+  const codes = await listed(page).allTextContents()
+  seen.push(await page.title(), page.url())
+  for (const kept of [secret, ...codes])
+    expect(seen.filter((text) => text.includes(kept))).toEqual([])
   expect(
     await page.evaluate(() => [
       // oxlint-disable-next-line no-restricted-properties -- checking that it's empty
       Object.keys(window.localStorage),
       // oxlint-disable-next-line no-restricted-properties -- checking that it's empty
       Object.keys(window.sessionStorage),
-      window.location.href.includes('JBSW'),
     ]),
-  ).toEqual([[], [], false])
+  ).toEqual([[], []])
   await page.reload()
   await expect(heading(page, 'Your codes')).toBeVisible()
   await expect(listed(page)).toHaveCount(0)
 })
+
+test('leaving clears the page the browser may keep for its Back button', async ({
+  page,
+}) => {
+  // Playwright turns that off, so this checks what the page does on the way out.
+  const leave = () =>
+    page.evaluate(() => {
+      window.dispatchEvent(new PageTransitionEvent('pagehide'))
+      return document.body.textContent
+    })
+  await start(page)
+  expect(await leave()).not.toContain('JBSW')
+  await button(page, 'Start').click()
+  await finish(page)
+  await expect(listed(page)).toHaveCount(10)
+  const [code] = await listed(page).allTextContents()
+  expect(await leave()).not.toContain(code)
+  await expect(listed(page)).toHaveCount(0)
+})
+
+test('the QR code and the key say what the server sent', async ({ page }) => {
+  await open(page, 'no-codes')
+  const replied = page.waitForResponse('**/site/codes/setup')
+  await button(page, 'Start').click()
+  const { uri, secret } = await (await replied).json()
+  const { data, size } = encode(uri, { border: 4 })
+  const drawn = page.getByRole('img', { name: 'QR code' })
+  await expect(drawn).toHaveAttribute('viewBox', `0 0 ${size} ${size}`)
+  const path = data
+    .flatMap((row, y) =>
+      row.flatMap((dark, x) => (dark ? [`M${x} ${y}h1v1h-1z`] : [])),
+    )
+    .join('')
+  await expect(drawn.locator('path')).toHaveAttribute('d', path)
+  await page.getByText('Type a key instead').click()
+  const shown = await page.getByText(/^JBSW /).textContent()
+  expect(shown?.replaceAll(' ', '')).toBe(secret)
+})
+
+test('one answer at a time, and a code is cleared after each try', async ({
+  page,
+}) => {
+  await start(page)
+  let sent = 0
+  await page.route('**/site/codes/confirm', async (route) => {
+    sent++
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    await route.continue()
+  })
+  const box = page.getByLabel('Code the app shows')
+  await box.fill('000000')
+  await button(page, 'Finish').click()
+  await expect(box).toHaveValue('')
+  await box.fill('111111')
+  await page.locator('form').evaluate((form: HTMLFormElement) => {
+    form.requestSubmit()
+    form.requestSubmit()
+  })
+  await button(page, 'Not now').click({ force: true })
+  await expect(page.getByRole('alert')).toContainText('4 tries left')
+  await expect(box).toBeFocused()
+  expect(sent).toBe(1)
+  await expect(heading(page, 'Add Awareness to your app')).toBeVisible()
+})
+
+test('codes set up meanwhile in another tab cost no try', async ({ page }) => {
+  await open(page, 'no-codes')
+  const other = await page.context().newPage()
+  await other.goto('/?codes')
+  await button(other, 'Start').click()
+  await finish(other)
+  await expect(listed(other)).toHaveCount(10)
+  await button(page, 'Start').click()
+  await expect(heading(page, 'Your codes')).toBeFocused()
+  await makeBackup(page, '000000')
+  await expect(page.getByText('4 tries left')).toBeVisible()
+})
+
+for (const [reply, says] of [
+  [{ code: 'unavailable', message: 'x' }, 'may or may not be set up'],
+  [{ code: 'setup_ended', message: 'x' }, 'took too long'],
+  [{ code: 'codes_unreadable', message: 'Reset them.' }, 'Reset them.'],
+  [{ code: 'new', message: '' }, 'That didn’t work'],
+] as const) {
+  test(`finishing refused with ${JSON.stringify(reply)}`, async ({ page }) => {
+    await start(page)
+    await page.route('**/site/codes/confirm', (route) =>
+      route.fulfill({ status: 503, json: { error: reply } }),
+    )
+    await finish(page)
+    await expect(page.getByText(says)).toBeVisible()
+  })
+}
 
 test('new backup codes take a code, or an old backup code', async ({
   page,
@@ -169,7 +270,7 @@ test('moving to another app, or stopping halfway', async ({ page }) => {
 test('coming back from the authenticator app moves nothing', async ({
   page,
 }) => {
-  await start(page)
+  await start(page, 'no-codes-nothing')
   let asked = 0
   page.on('request', () => asked++)
   await page.evaluate(() =>
@@ -235,6 +336,7 @@ test('five wrong codes stop it', async ({ page }) => {
     )
   }
   await expect(button(page, 'Make new ones')).toHaveCount(0)
+  await expect(heading(page, 'Your codes')).toBeFocused()
 })
 
 test('printing leaves only the codes and what they’re for', async ({
@@ -247,5 +349,7 @@ test('printing leaves only the codes and what they’re for', async ({
   await expect(page.getByText('Awareness backup codes')).toBeVisible()
   await expect(listed(page).first()).toBeVisible()
   await expect(button(page, 'Print')).toBeHidden()
+  await expect(heading(page, 'Your codes are set up')).toBeHidden()
+  await expect(page.getByText('shown only this once')).toBeHidden()
   await expect(page.getByRole('banner')).toBeHidden()
 })

@@ -13,7 +13,7 @@ Over time, your canvas becomes your personalized dashboard — not because you c
 
 ## Status
 
-**Just started.** The first piece is a plain web page for approving things that can't be undone: see [docs/page-one-approvals.md](docs/page-one-approvals.md). The page works against a made-up server so far, and can't set up codes yet. The chat panel and canvas described here come later: see [docs/design.md](docs/design.md).
+**Just started.** The first piece is a plain web page for approving things that can't be undone: see [docs/page-one-approvals.md](docs/page-one-approvals.md). The page works against a made-up server so far. The chat panel and canvas described here come later: see [docs/design.md](docs/design.md).
 
 ## How it works
 

@@ -33,7 +33,9 @@ export class Refused extends Error {
 
   constructor(error: Record<string, unknown>) {
     super(
-      typeof error.message === 'string' ? error.message : 'The server refused.',
+      typeof error.message === 'string' && error.message.trim()
+        ? error.message
+        : 'That didn’t work. Try again later.',
     )
     this.code = String(error.code)
     this.triesLeft =
