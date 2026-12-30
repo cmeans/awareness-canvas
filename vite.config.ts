@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import type { Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
+import { fakeApi } from './fake/api.ts'
 
 // The policy the server is expected to send with the page: see docs/site-api.md.
 // The browser tests run under it.
@@ -45,7 +46,7 @@ function addLicenses(): Plugin {
 export default defineConfig({
   // An unknown path is a 404 when testing the build, not the page again.
   appType: 'mpa',
-  plugins: [react(), tailwindcss(), addLicenses()],
+  plugins: [react(), tailwindcss(), addLicenses(), fakeApi()],
   build: {
     // Inlined files become data: addresses, which the policy above refuses.
     assetsInlineLimit: 0,

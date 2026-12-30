@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 Chris Means
+import { expect, test } from 'vitest'
+import { visiblePieces } from './visible.ts'
+
+const shown = (text: string) =>
+  visiblePieces(text)
+    .map((piece) => piece.text)
+    .join('')
+
+test.each([
+  ['dev-laptop', 'dev-laptop'],
+  ['Zoë’s Mac 日本 שלום 🎉', 'Zoë’s Mac 日本 שלום 🎉'],
+  ['a\u202Eb', 'a[U+202E]b'],
+  ['a\u200Bb', 'a[U+200B]b'],
+  ['a\nb\tc', 'a[U+000A]b[U+0009]c'],
+  ['a\u00A0b\u3000c', 'a[U+00A0]b[U+3000]c'],
+  ['a\u3164\u2800', 'a[U+3164][U+2800]'],
+  ['\u{E0041}\u2028', '[U+E0041][U+2028]'],
+  ['\uD800', '[U+D800]'],
+  ['', ''],
+])('%j is shown as %j', (text, expected) => {
+  expect(shown(text)).toBe(expected)
+})
+
+test('marks what it added, so text that only looks like a mark can be told apart', () => {
+  expect(visiblePieces('[U+202E]\u202E')).toEqual([
+    { text: '[U+202E]', hidden: false },
+    { text: '[U+202E]', hidden: true },
+  ])
+})
