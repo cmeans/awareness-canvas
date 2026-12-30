@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 Chris Means
+
+# Pushing a tag such as v0.1.0 builds and tests that version of the page, and prepares its
+# GitHub Release as a draft with the build attached. Nobody else sees a draft: the
+# maintainer publishes it. The checks here catch mistakes. What stops a version from being
+# changed later is the repository's settings: only the maintainer can make, move or delete
+# a v* tag, and published releases are immutable. docs/site-api.md says how the build then reaches the server.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency: release-${{ github.ref }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # check-tag.sh looks for the commit on main
+          persist-credentials: false
+      - name: Check the tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: .github/scripts/check-tag.sh "$TAG"
+      # No cache here: a release is built only from what package-lock.json names.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm test
+      - run: npx playwright install --with-deps --only-shell chromium webkit
+      # Builds dist/ and tests it. The next step packs that same build.
+      - run: npm run test:browser
+      - run: .github/scripts/pack.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: release
+          if-no-files-found: error
+
+  # Its own job, so that no package's code runs where the token can write.
+  draft:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+      - name: Prepare the draft release
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          BUILT: ${{ github.sha }}
+        run: |
+          # A second release for a version would only confuse. This list has drafts too,
+          # and when GitHub can't give it, the job stops here.
+          tags=$(gh api "repos/$GH_REPO/releases" --paginate --jq '.[].tag_name')
+          if grep -Fxq -- "$TAG" <<<"$tags"; then
+            echo "::error::$TAG already has a release. Delete it if it's a draft, or make a new version."
+            exit 1
+          fi
+          now=$(gh api "repos/$GH_REPO/commits/refs/tags/$TAG" --jq .sha)
+          if [ "$now" != "$BUILT" ]; then
+            echo "::error::$TAG moved to $now while $BUILT was being built"
+            exit 1
+          fi
+          sha256sum --check ./*.sha256
+          gh release create "$TAG" --draft --verify-tag --title "$TAG" \
+            --generate-notes --notes "SHA-256: \`$(cat ./*.sha256)\`" ./*

@@ -79,6 +79,14 @@ if (
   })
 } else if (kind === 'api' && what.includes('/workflows/ci.yml/runs')) {
   reply({ workflow_runs: world.runs })
+} else if (kind === 'api' && what.endsWith('/releases')) {
+  mayFail('read')
+  reply(world.releases.map((tag_name) => ({ tag_name })))
+} else if (kind === 'api' && what.includes('/commits/refs/tags/')) {
+  reply({ sha: world.head })
+} else if (kind === 'release' && what === 'create') {
+  world.created = args.slice(2)
+  save()
 } else if (kind === 'pr' && what === 'view') {
   mayFail('read')
   reply(pick({ headRefOid: world.head, labels }))

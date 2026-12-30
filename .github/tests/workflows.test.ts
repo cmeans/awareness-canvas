@@ -5,9 +5,11 @@
 // These run them as they are, against the stand-in for `gh` in gh.mjs.
 
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import {
   copyFileSync,
   chmodSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -40,6 +42,10 @@ type World = {
   labels: string[]
   statuses: { sha: string; context: string; state: string }[]
   comments: string[]
+  /** The tags that have a release, drafts too */
+  releases: string[]
+  /** What `gh release create` was given */
+  created?: string[]
   runs: { head_sha: string; conclusion: string | null }[]
   /** How many times each kind of call fails first */
   failures: { post?: number; read?: number; status?: number }
@@ -67,9 +73,11 @@ function run(
   { env, code }: ReturnType<typeof step>,
   start: Partial<World>,
   event: Record<string, string>,
+  cwd = folder,
 ) {
   const known: Record<string, string> = {
     'secrets.GITHUB_TOKEN': 'made-up',
+    'github.token': 'made-up',
     'github.repository': repo,
     'github.event.pull_request.number': '1',
     ...event,
@@ -85,6 +93,7 @@ function run(
     labels: [],
     statuses: [],
     comments: [],
+    releases: [],
     runs: [],
     failures: {},
     ...start,
@@ -95,6 +104,7 @@ function run(
     'bash',
     ['--noprofile', '--norc', '-e', '-c', code],
     {
+      cwd,
       encoding: 'utf8',
       env: {
         PATH: `${folder}:${process.env.PATH}`,
@@ -109,6 +119,7 @@ function run(
     ok: status === 0,
     labels: after.labels,
     comments: after.comments,
+    created: after.created,
     gate: after.statuses
       .filter((one) => one.context === 'QA Gate')
       .map((one) => `${one.sha} ${one.state}`),
@@ -364,6 +375,51 @@ describe('pr-labels-ci.yml', () => {
   })
 })
 
+describe('release.yml', () => {
+  const file = 'awareness-canvas-1.2.3.tar.gz'
+  const draft = (start: Partial<World> = {}, sum?: string) => {
+    const cwd = join(folder, 'release')
+    mkdirSync(cwd, { recursive: true })
+    writeFileSync(join(cwd, file), 'x')
+    const real = createHash('sha256').update('x').digest('hex')
+    writeFileSync(join(cwd, `${file}.sha256`), `${sum ?? real}  ${file}\n`)
+    const event = { 'github.ref_name': 'v1.2.3', 'github.sha': 'new' }
+    const name = 'Prepare the draft release'
+    return run(step('release.yml', name), start, event, cwd)
+  }
+
+  test('prepares a draft with both files', () => {
+    const { ok, created } = draft({ releases: ['v1.2.2', 'v1.2.30'] })
+    expect(ok).toBe(true)
+    expect(created).toEqual(
+      expect.arrayContaining(['v1.2.3', '--draft', '--verify-tag']),
+    )
+    expect(created?.slice(-2)).toEqual([`./${file}`, `./${file}.sha256`])
+  })
+
+  test.each<[string, Partial<World>, string?]>([
+    ['the version has a release', { releases: ['v1.2.3'] }],
+    ['GitHub can’t say', { failures: { read: 1 } }],
+    ['the tag moved', { head: 'other' }],
+    ['the file isn’t the one that was built', {}, '0'.repeat(64)],
+  ])('makes nothing when %s', (_, start, sum) => {
+    expect(draft(start, sum)).toMatchObject({ ok: false, created: undefined })
+  })
+
+  test('checks the tag, and tests the build, before it packs it', () => {
+    const runs = [...workflow('release.yml').matchAll(/^ .* run: (.*)$/gm)]
+    expect(runs.map(([, command]) => command)).toEqual([
+      '.github/scripts/check-tag.sh "$TAG"',
+      'npm ci',
+      'npm test',
+      'npx playwright install --with-deps --only-shell chromium webkit',
+      'npm run test:browser',
+      '.github/scripts/pack.sh',
+      '|',
+    ])
+  })
+})
+
 test('a pull request can’t change these workflows for itself, or run its code in them', () => {
   for (const name of ['qa-gate.yml', 'pr-labels.yml', 'pr-labels-ci.yml']) {
     const text = workflow(name).replaceAll(/^\s*#.*$/gm, '')
@@ -414,5 +470,9 @@ test('each job has the permissions we chose, and no others', () => {
   })
   expect(permissions('pr-labels-ci.yml')).toEqual({
     all: ['pull-requests: write', 'checks: read'],
+  })
+  expect(permissions('release.yml')).toEqual({
+    all: ['contents: read'],
+    draft: ['contents: write'],
   })
 })
