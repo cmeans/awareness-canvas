@@ -9,6 +9,7 @@ The web site for [mcp-awareness](https://github.com/cmeans/mcp-awareness), start
 
 - `docs/page-one-approvals.md` is the approved plan for that page. It wins over other documents.
 - `docs/site-api.md` is the contract with the server. The server side is built in mcp-awareness: agree on a change with its Dev session first. Never build a server here.
+- `fake/api.ts` stands in for the server in development and the browser tests, and is never in the build. Keep it in step with `docs/site-api.md`. `/site/fake` lists its situations: add one for each new state of the page.
 - `docs/design.md` is the wider design. Only page one is being built.
 
 ## Commands
@@ -18,12 +19,12 @@ Node 24 (`.nvmrc`, and what CI uses), or 22.12 or later in the 22 series.
 ```bash
 npm ci
 npx playwright install chromium  # once, for the browser tests
-npm run dev                      # the page, reloading as you edit
+npm run dev                      # the page, reloading as you edit, with the fake server
 npm run lint                     # oxlint, and Prettier's formatting check
 npm run format                   # fix the formatting
 npm run typecheck
 npm test                         # unit tests: src/**/*.test.{ts,tsx}
-npm run test:browser             # build, then test the build in Chromium: e2e/
+npm run test:browser             # build, then test the build in Chromium (CI adds WebKit): e2e/
 npx playwright test -g "narrow"  # one browser test, on the last build
 ```
 
