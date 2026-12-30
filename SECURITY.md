@@ -11,6 +11,8 @@ Use GitHub's [private vulnerability reporting](https://github.com/cmeans/awarene
 
 It helps to say what an attacker could do, how to reproduce it, and which commit or version you used.
 
+If private reporting doesn't work for you, open a public issue titled "Security contact request", without any details, and the maintainer will arrange a private way to talk.
+
 ## What to expect
 
 One person maintains this project. These are targets, not guarantees:

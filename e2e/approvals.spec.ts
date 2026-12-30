@@ -233,7 +233,7 @@ test('says that nothing changed when the action fails', async ({ page }) => {
   await expect(codeBox(page)).toHaveValue('')
 })
 
-test('claims nothing when the server can’t check', async ({ page }) => {
+test('claims nothing when the server can’t answer', async ({ page }) => {
   await open(page, 'unavailable')
   await button(page, 'Decline').click()
   await expect(page.getByText('may or may not have gone through')).toBeVisible()
