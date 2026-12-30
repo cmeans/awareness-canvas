@@ -5,5 +5,6 @@ export const outcome: Record<string, string> = {
   approved: 'Approved',
   declined: 'Declined: nothing happened',
   canceled: 'Canceled: nothing happened',
+  gone: 'This request doesn’t exist any more',
   expired: 'Expired: nothing happened',
 }

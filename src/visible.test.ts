@@ -17,6 +17,10 @@ test.each([
   ['a\u3164\u2800', 'a[U+3164][U+2800]'],
   ['\u{E0041}\u2028', '[U+E0041][U+2028]'],
   ['\uD800', '[U+D800]'],
+  ['a  b ', 'a [U+0020]b[U+0020]'],
+  [' a', '[U+0020]a'],
+  ['\u{1D159}', '[U+1D159]'],
+  ['e' + '\u0301'.repeat(6), 'e' + '\u0301'.repeat(4) + '[U+0301][U+0301]'],
   ['', ''],
 ])('%j is shown as %j', (text, expected) => {
   expect(shown(text)).toBe(expected)

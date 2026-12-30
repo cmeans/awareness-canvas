@@ -18,7 +18,9 @@ import { button, card, mainButton } from './styles.ts'
 import { when } from './when.ts'
 
 type Page =
-  | { at: 'loading' | 'signed-out' | 'signed-out-later' | 'failed' }
+  | { at: 'loading' | 'signed-out' | 'failed' }
+  // While the page was open. An answer may have been refused because of it.
+  | { at: 'signed-out-later'; answering: boolean }
   | {
       at: 'ready'
       me: Me
@@ -67,15 +69,26 @@ function unlessMissing(error: unknown) {
 
 export function App() {
   const [page, setPage] = useState<Page>({ at: 'loading' })
+  const [retrying, setRetrying] = useState(false)
+  const [, setSeen] = useState(0)
   const newest = useRef(0)
+  const title = useRef<HTMLHeadingElement>(null)
 
   const reload = useCallback(async () => {
     const mine = ++newest.current
     const next = await load()
-    if (mine === newest.current) setPage(next)
+    if (mine === newest.current) setPage((now) => refreshed(now, next))
   }, [])
 
   useEffect(() => void reload(), [reload])
+
+  const before = useRef(page.at)
+  useEffect(() => {
+    // What had the focus is gone, so take keyboard and screen reader to the new page.
+    if (before.current !== page.at && before.current !== 'loading')
+      title.current?.focus()
+    before.current = page.at
+  }, [page.at])
 
   const waiting =
     page.at === 'ready' ? page.requests.filter(isWaiting).length : 0
@@ -83,11 +96,10 @@ export function App() {
     // Coming back to a page with nothing to do: see if there is now. With something waiting,
     // the person may be back from their authenticator app, so nothing may move.
     const back = () => {
-      if (
-        document.visibilityState === 'visible' &&
-        page.at === 'ready' &&
-        waiting === 0
-      )
+      if (document.visibilityState !== 'visible') return
+      // "Today" may have become "yesterday".
+      setSeen((times) => times + 1)
+      if (page.at === 'failed' || (page.at === 'ready' && waiting === 0))
         void reload()
     }
     document.addEventListener('visibilitychange', back)
@@ -121,17 +133,24 @@ export function App() {
     return (
       <Frame>
         <div className={card()}>
-          <h1 className="text-2xl font-semibold">Can’t reach Awareness</h1>
-          <p className="mt-2">Check your connection, then try again.</p>
+          <h1 ref={title} tabIndex={-1} className="text-2xl font-semibold">
+            Awareness can’t answer right now
+          </h1>
+          <p className="mt-2">
+            Try again in a moment. If that doesn’t help, check your connection.
+          </p>
           <button
             type="button"
             className={`${mainButton()} mt-4`}
-            onClick={() => {
-              setPage({ at: 'loading' })
-              void reload()
+            aria-disabled={retrying}
+            onClick={async () => {
+              if (retrying) return
+              setRetrying(true)
+              await reload()
+              setRetrying(false)
             }}
           >
-            Try again
+            {retrying ? 'One moment…' : 'Try again'}
           </button>
         </div>
       </Frame>
@@ -144,18 +163,15 @@ export function App() {
     return (
       <Frame>
         <div className={card()}>
-          <h1
-            tabIndex={-1}
-            // The form that had the focus is gone.
-            ref={page.at === 'signed-out-later' ? takeFocus : undefined}
-            className="text-2xl font-semibold"
-          >
+          <h1 ref={title} tabIndex={-1} className="text-2xl font-semibold">
             {page.at === 'signed-out' ? 'Sign in' : 'You’ve been signed out'}
           </h1>
           <p className="mt-2">
             {page.at === 'signed-out'
               ? 'This is where you approve things your AI agents can’t do without you.'
-              : 'Your last answer didn’t go through. Sign in again to give it.'}
+              : page.at === 'signed-out-later' && page.answering
+                ? 'Your last answer didn’t go through. Sign in again to give it.'
+                : 'Sign in again to go on.'}
           </p>
           <a
             className={`${mainButton()} mt-4 inline-block`}
@@ -169,10 +185,11 @@ export function App() {
   }
 
   const { me, requests, hasMore, missing } = page
-  const signedOut = () => setPage({ at: 'signed-out-later' })
+  const signedOut = (answering: boolean) =>
+    setPage({ at: 'signed-out-later', answering })
   return (
     <Frame>
-      <h1 className="text-2xl font-semibold">
+      <h1 ref={title} tabIndex={-1} className="text-2xl font-semibold">
         {waiting === 0
           ? 'Nothing needs your approval'
           : waiting === 1
@@ -210,14 +227,20 @@ export function App() {
               )
             }
             onMe={changeMe}
-            onSignedOut={signedOut}
+            onSignedOut={() => signedOut(true)}
             onCheck={() => window.location.assign(`/?request=${request.id}`)}
           />
         ))}
       </div>
-      <Earlier onSignedOut={signedOut} />
+      <Earlier onSignedOut={() => signedOut(false)} />
       <footer className="mt-10 border-t border-line pt-5 text-sm text-quiet">
         <p>
+          Did a message bring you here? The request number in it should match
+          the one on this page. You can always open this page yourself instead
+          of using a link. Before you type a code, check that the address in
+          your browser is the one you know.
+        </p>
+        <p className="mt-5">
           Signed in as <Quote text={me.name} />.
         </p>
         <form method="post" action="/site/signout" className="mt-3">
@@ -235,7 +258,17 @@ export function App() {
   )
 }
 
-const takeFocus = (element: HTMLElement | null) => element?.focus()
+/** The page after loading again, keeping what the person may still be reading. */
+function refreshed(now: Page, next: Page): Page {
+  if (now.at !== 'ready') return next
+  if (next.at === 'failed') return now
+  if (next.at !== 'ready') return next
+  const ids = new Set(next.requests.map((request) => request.id))
+  const answered = now.requests.filter(
+    (request) => !isWaiting(request) && !ids.has(request.id),
+  )
+  return { ...next, requests: [...next.requests, ...answered] }
+}
 
 const isWaiting = (request: ApprovalRequest) => request.state === 'waiting'
 

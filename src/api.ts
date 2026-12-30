@@ -101,11 +101,12 @@ async function call(
   address: string,
   body?: object,
 ): Promise<Record<string, unknown>> {
+  // The server gives up on its own database after 20 seconds, and says so.
   let response: Response
   let reply: unknown
   try {
     response = await fetch(address, {
-      signal: AbortSignal.timeout(20_000),
+      signal: AbortSignal.timeout(30_000),
       ...(body && {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

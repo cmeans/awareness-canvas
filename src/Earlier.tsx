@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 Chris Means
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { type ApprovalRequest, getRequests, Refused } from './api.ts'
 import { outcome } from './outcome.ts'
 import { button } from './styles.ts'
@@ -15,10 +15,21 @@ export function Earlier({ onSignedOut }: { onSignedOut: () => void }) {
     'closed' | 'loading' | 'failed' | 'more' | 'all'
   >('closed')
 
+  const newest = useRef(0)
+  const list = useRef<HTMLUListElement>(null)
+  // Where the last "Show more" started, for the focus
+  const [from, setFrom] = useState(0)
+  useEffect(() => {
+    if (from > 0) list.current?.querySelectorAll('li')[from]?.focus()
+  }, [from])
+
   async function load(before: ApprovalRequest[]) {
+    if (status === 'loading' && before.length > 0) return
+    const mine = ++newest.current
     setStatus('loading')
     try {
       const next = await getRequests('answered', pageSize, before.length)
+      if (mine !== newest.current) return
       // One answered since the last page moves the rest along, so it could come twice.
       const known = new Set(before.map((request) => request.id))
       setRequests([
@@ -26,7 +37,9 @@ export function Earlier({ onSignedOut }: { onSignedOut: () => void }) {
         ...next.requests.filter((request) => !known.has(request.id)),
       ])
       setStatus(next.hasMore ? 'more' : 'all')
+      setFrom(before.length)
     } catch (error) {
+      if (mine !== newest.current) return
       if (error instanceof Refused && error.code === 'signed_out') onSignedOut()
       else setStatus('failed')
     }
@@ -46,10 +59,10 @@ export function Earlier({ onSignedOut }: { onSignedOut: () => void }) {
       <summary className="cursor-pointer py-2 font-medium">
         Earlier requests
       </summary>
-      <ul className="divide-y divide-line">
+      <ul ref={list} className="divide-y divide-line">
         {requests.map((request) => (
-          <li key={request.id} className="py-3">
-            <p>
+          <li key={request.id} tabIndex={-1} className="py-3">
+            <p className="wrap-anywhere">
               {request.number}. {request.title}
             </p>
             <p className="text-sm text-quiet">
@@ -68,13 +81,16 @@ export function Earlier({ onSignedOut }: { onSignedOut: () => void }) {
         {status === 'all' && requests.length === 0 && 'None yet.'}
         {status === 'failed' && 'These couldn’t be loaded.'}
       </output>
-      {(status === 'more' || status === 'failed') && (
+      {(status === 'more' ||
+        status === 'failed' ||
+        (status === 'loading' && requests.length > 0)) && (
         <button
           type="button"
           className={`${button} mt-2`}
+          aria-disabled={status === 'loading'}
           onClick={() => void load(requests)}
         >
-          {status === 'more' ? 'Show more' : 'Try again'}
+          {status === 'failed' ? 'Try again' : 'Show more'}
         </button>
       )}
     </details>

@@ -13,6 +13,8 @@ import { button, card, link, mainButton } from './styles.ts'
 import { when } from './when.ts'
 import { Who } from './Who.tsx'
 
+type Problem = { text: string; withCode?: boolean }
+
 type Props = {
   request: ApprovalRequest
   me: Me
@@ -35,7 +37,8 @@ export function RequestCard({
   const [code, setCode] = useState('')
   const [backup, setBackup] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [problem, setProblem] = useState<string | null>(null)
+  const sending = useRef(false)
+  const [problem, setProblem] = useState<Problem | null>(null)
   // No answer came, so nobody here knows whether it happened.
   const [unsure, setUnsure] = useState(false)
   const [answered, setAnswered] = useState(false)
@@ -49,7 +52,8 @@ export function RequestCard({
   }, [answered, waiting])
 
   async function answer(send: () => Promise<ApprovalRequest>) {
-    if (busy) return
+    if (sending.current) return
+    sending.current = true
     setBusy(true)
     setProblem(null)
     try {
@@ -59,6 +63,7 @@ export function RequestCard({
     } catch (error) {
       explain(error)
     }
+    sending.current = false
     setBusy(false)
   }
 
@@ -78,11 +83,15 @@ export function RequestCard({
         heading.current?.focus()
         return
       case 'locked':
-        onMe({ lockedUntil: error.until })
-        heading.current?.focus()
-        setProblem(
-          error.until ? null : 'Too many wrong codes. Try again in 15 minutes.',
-        )
+        // By this device's clock it may be over already. Then only the server knows.
+        if (error.until !== null && Date.parse(error.until) > Date.now()) {
+          onMe({ lockedUntil: error.until })
+          heading.current?.focus()
+        } else {
+          setProblem({
+            text: 'There were too many wrong codes, so approving is stopped for up to 15 minutes. Try again later.',
+          })
+        }
         return
       case 'not_waiting':
         if (error.request) {
@@ -91,38 +100,43 @@ export function RequestCard({
         } else setUnsure(true)
         return
       case 'not_found':
-        setProblem('This request doesn’t exist any more.')
+        setAnswered(true)
+        onChange({ ...request, state: 'gone' })
         return
       case 'wrong_code':
-        setProblem(wrongCode(error.triesLeft))
+        setProblem({ text: wrongCode(backup, error.triesLeft), withCode: true })
         input.current?.focus()
         return
       case 'action_failed':
-        setProblem(
-          'Your code was right, but this couldn’t be done. Nothing was changed. You can try again with a new code.',
-        )
+        setProblem({
+          text: 'Your code was right, but this couldn’t be done. Nothing was changed. You can try again with a new code.',
+        })
         return
       case 'unavailable':
-        setProblem(
-          'Awareness can’t check right now, so nothing happened. Try again in a moment.',
-        )
+        setProblem({
+          text: 'Awareness can’t check right now, so nothing happened. Try again in a moment.',
+        })
         return
       default:
-        setProblem(error.message)
+        setProblem({ text: error.message })
     }
   }
 
   function submit() {
+    if (sending.current) return
     const typed = code.trim()
     setCode('')
     if (typed) void answer(() => approve(request.id, typed))
     else {
-      setProblem('Type a code first.')
+      setProblem({ text: 'Type a code first.', withCode: true })
       input.current?.focus()
     }
   }
 
   const locked = me.lockedUntil !== null
+  // About tries that no longer count
+  if (locked && problem?.withCode) setProblem(null)
+
   return (
     <section
       // Titles can repeat; numbers don't.
@@ -139,7 +153,7 @@ export function RequestCard({
         id={`${ids}-title`}
         ref={heading}
         tabIndex={-1}
-        className="text-xl font-semibold"
+        className="text-xl font-semibold wrap-anywhere"
       >
         {!waiting && (
           <span className="block text-base">
@@ -148,7 +162,7 @@ export function RequestCard({
         )}
         {request.title}
       </h2>
-      <p className="mt-1">{request.details}</p>
+      <p className="mt-1 wrap-anywhere">{request.details}</p>
       <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1">
         <dt id={`${ids}-request`} className="text-quiet">
           Request
@@ -201,6 +215,9 @@ export function RequestCard({
               <label htmlFor={`${ids}-code`} className="block font-medium">
                 {backup ? 'Backup code' : 'Code from your authenticator app'}
               </label>
+              <p id={`${ids}-hint`} className="text-sm text-quiet">
+                Type it only here, never in a chat with an agent.
+              </p>
               <input
                 id={`${ids}-code`}
                 ref={input}
@@ -212,8 +229,8 @@ export function RequestCard({
                 autoCorrect="off"
                 spellCheck={false}
                 maxLength={64}
-                aria-invalid={problem !== null}
-                aria-describedby={`${ids}-problem`}
+                aria-invalid={problem?.withCode === true}
+                aria-describedby={`${ids}-hint ${ids}-problem`}
                 className="mt-1 block w-full max-w-60 rounded-md border border-quiet bg-page px-3 py-2 font-mono text-lg"
               />
               <button
@@ -246,13 +263,13 @@ export function RequestCard({
             role="alert"
             className="font-medium text-critical not-empty:mt-2"
           >
-            {problem}
+            {problem?.text}
           </p>
           <div className="mt-4 flex flex-wrap justify-between gap-3">
             <button
               type="button"
               className={button}
-              disabled={busy}
+              aria-disabled={busy}
               onClick={() => void answer(() => decline(request.id))}
             >
               Decline
@@ -261,7 +278,7 @@ export function RequestCard({
               <button
                 type="submit"
                 className={mainButton(request.destructive)}
-                disabled={busy}
+                aria-disabled={busy}
               >
                 {busy ? 'One moment…' : 'Approve'}
               </button>
@@ -273,9 +290,10 @@ export function RequestCard({
   )
 }
 
-function wrongCode(triesLeft: number | null): string {
-  const text =
-    'That code didn’t work. Each one works once and changes every 30 seconds, so use the newest.'
+function wrongCode(backup: boolean, triesLeft: number | null): string {
+  const text = backup
+    ? 'That backup code didn’t work. Each one works only once.'
+    : 'That code didn’t work. Each one works once and changes every 30 seconds, so use the newest.'
   if (triesLeft === null) return text
   return `${text} ${triesLeft === 1 ? '1 try' : `${triesLeft} tries`} left.`
 }

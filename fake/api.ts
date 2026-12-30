@@ -102,6 +102,7 @@ const scenarios: Record<
     'Names that try to mislead',
     () => ({
       requests: [
+        request(50, { requested_by: { id: 'site', basis: 'key' } }),
         request(49, { requested_by: null }),
         request(48, {
           requested_by: {
@@ -201,7 +202,10 @@ async function answer(req: IncomingMessage, res: ServerResponse) {
     world.signedIn = true
     if (world.trouble === 'signed-out') delete world.trouble
     const back = url.searchParams.get('return') ?? '/'
-    return redirect(res, /^\/(?!\/|site\/)/.test(back) ? back : '/')
+    return redirect(
+      res,
+      /^\/(?!\/|site\/)[!-[\]-~]{0,500}$/.test(back) ? back : '/',
+    )
   }
   if (url.pathname === '/site/signout' && post) {
     world.signedIn = false
@@ -212,8 +216,17 @@ async function answer(req: IncomingMessage, res: ServerResponse) {
     return send(res, 502, 'Bad Gateway', 'text/plain')
   }
 
+  const posts = /\/(approve|decline)$/.test(url.pathname)
+  if (
+    !/^\/site\/(me|requests(\/[^/]+(\/(approve|decline))?)?)$/.test(
+      url.pathname,
+    )
+  )
+    return send(res, 404, 'Not Found', 'text/plain')
+  if (post !== posts) return send(res, 405, 'Method Not Allowed', 'text/plain')
+
   try {
-    const reply = await decide(world, url, post, req)
+    const reply = await decide(world, url, req)
     if (reply === null) return send(res, 502, 'Bad Gateway', 'text/plain')
     send(res, 200, JSON.stringify(reply), 'application/json')
   } catch (error) {
@@ -223,12 +236,7 @@ async function answer(req: IncomingMessage, res: ServerResponse) {
 }
 
 /** What the server replies, or null when its answer gets lost on the way. */
-async function decide(
-  world: World,
-  url: URL,
-  post: boolean,
-  req: IncomingMessage,
-) {
+async function decide(world: World, url: URL, req: IncomingMessage) {
   if (!world.signedIn)
     throw new Refusal(401, 'signed_out', 'You’re not signed in.')
   if (url.pathname === '/site/me') {
@@ -257,7 +265,6 @@ async function decide(
   const found = world.requests.find((one) => one.id === id)
   if (!found) throw new Refusal(404, 'not_found', 'There’s no such request.')
   if (!verb) return found
-  if (!post) throw new Refusal(405, 'method', 'Use POST.')
   if (world.trouble === 'signed-out') {
     world.signedIn = false
     throw new Refusal(401, 'signed_out', 'You’re not signed in.')
@@ -290,7 +297,11 @@ function checkCode(world: World, code: string) {
     new Refusal(429, 'locked', 'Too many wrong codes.', {
       until: world.lockedUntil,
     })
-  if (world.lockedUntil !== null) throw locked()
+  if (world.lockedUntil !== null) {
+    if (Date.parse(world.lockedUntil) > Date.now()) throw locked()
+    world.lockedUntil = null
+    world.triesLeft = 5
+  }
   // Any time, unlike real ones: 123456, or the backup code ABCD-1234
   if (
     ['123456', 'abcd1234'].includes(code.replace(/[\s-]/g, '').toLowerCase())

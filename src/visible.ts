@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 Chris Means
 
-// Hidden, direction-changing and unassigned characters, and spaces that aren't a plain one.
+// Hidden, direction-changing and unassigned characters; spaces that aren't a plain one, or that
+// would collapse; and marks piled on one letter, which could draw over the rest of the page.
 const hidden =
-  /[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]|(?! )\p{Zs}/gu
+  /[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800\u{1D159}]|(?! )\p{Zs}|(?<= ) |^ | $|(?<=\p{M}{4})\p{M}/gu
 
 export type Piece = { text: string; hidden: boolean }
 
