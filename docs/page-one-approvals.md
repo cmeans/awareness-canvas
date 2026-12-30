@@ -213,7 +213,7 @@ The page needs its own address that people learn to recognize, and that any late
 
 Each step is its own pull request, off until switched on.
 
-1. **Try it out** (throwaway): set up codes and approve a dummy request, on a phone and a laptop.
+1. **Try it out** (throwaway): set up codes and approve a dummy request. Done on a computer, 2026-12-29: Chris set up codes and approved both test requests at the first try. Still to do: the page on a phone, and the sign-in checks below.
 2. Server: requests, with the harmless test request only.
 3. Server: browser sign-in.
 4. Server: codes and backup codes.
