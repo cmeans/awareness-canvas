@@ -160,16 +160,17 @@ describe('qa-gate.yml', () => {
     expect(gate('labeled', 'QA Approved', start).gate).toEqual([])
   })
 
-  test.each<[string, Partial<World>]>([
-    ['the label comes off', { labels: [] }],
-    ['a commit lands', { head: 'newer' }],
-    ['GitHub stops answering', { failures: { read: 1 } }],
-  ])('%s meanwhile: green is taken back', (_, afterPost) => {
+  test.each<[string, Partial<World>, boolean]>([
+    ['the label comes off', { labels: [] }, true],
+    ['a commit lands', { head: 'newer' }, true],
+    // This run fails too, so that someone sees it.
+    ['GitHub stops answering', { failures: { read: 1 } }, false],
+  ])('%s meanwhile: green is taken back', (_, afterPost, ok) => {
     const start = { labels: approved, afterPost }
-    expect(gate('labeled', 'QA Approved', start).gate).toEqual([
-      'new success',
-      'new pending',
-    ])
+    expect(gate('labeled', 'QA Approved', start)).toMatchObject({
+      ok,
+      gate: ['new success', 'new pending'],
+    })
   })
 
   test('an unreadable pull request changes nothing, and fails', () => {
@@ -376,4 +377,37 @@ test('a pull request can’t change these workflows for itself, or run its code 
     for (const block of text.split(' run: |\n').slice(1))
       expect(block.split(/\n {0,9}\S/)[0]).not.toContain('${{')
   }
+})
+
+// The stand-in answers whatever a job may do. GitHub refuses a call its job has no
+// permission for, and a job's own list replaces the workflow's.
+test('each job has the permissions its script needs, and no more', () => {
+  const permissions = (name: string) => {
+    const found: Record<string, string[]> = {}
+    let job = 'all'
+    let list: string[] | undefined
+    for (const line of workflow(name).split('\n')) {
+      const [text = ''] = line.split(' #')
+      job = /^ {2}([\w-]+):$/.exec(text)?.[1] ?? job
+      if (/^ *permissions:/.test(text)) {
+        list = found[text.startsWith(' ') ? job : 'all'] = []
+        // Something on the same line, such as write-all
+        const rest = text.split('permissions:')[1]?.trim()
+        if (rest) list.push(rest)
+      } else if (list && /^ +[\w-]+: (read|write|none)$/.test(text))
+        list.push(text.trim())
+      else list = undefined
+    }
+    return found
+  }
+  expect(permissions('qa-gate.yml')).toEqual({
+    all: ['statuses: write', 'pull-requests: read'],
+  })
+  expect(permissions('pr-labels.yml')).toEqual({
+    all: ['pull-requests: write', 'checks: read'],
+    'on-push': ['pull-requests: write', 'contents: read', 'statuses: write'],
+  })
+  expect(permissions('pr-labels-ci.yml')).toEqual({
+    all: ['pull-requests: write', 'checks: read'],
+  })
 })
