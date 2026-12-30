@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 Chris Means
+
+name: semgrep
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  semgrep:
+    # Meant to be a required check on main. If you rename it, change main's ruleset
+    # too, or every PR waits for a check that never reports.
+    name: semgrep
+    runs-on: ubuntu-latest
+    # A pinned version, so a new release can't change the engine without a PR. The rule
+    # packs come from the registry at run time, so new rules can still appear.
+    container:
+      image: semgrep/semgrep:1.161.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Run Semgrep
+        run: |
+          semgrep \
+            --config p/typescript \
+            --config p/react \
+            --config p/owasp-top-ten \
+            --config p/github-actions \
+            --error \
+            --oss-only \
+            --skip-unknown-extensions \
+            --metrics=off

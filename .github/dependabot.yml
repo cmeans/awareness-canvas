@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 Chris Means
+#
+# Version updates come once a week, in groups; major versions come one by one.
+# Dependabot doesn't create the labels named here: they have to exist already.
+
+version: 2
+
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '03:00'
+      timezone: America/Chicago
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    labels: [dependencies, javascript]
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      # What ends up in the page
+      npm-production:
+        applies-to: version-updates
+        dependency-type: production
+        update-types: [minor, patch]
+      npm-development:
+        applies-to: version-updates
+        dependency-type: development
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '03:00'
+      timezone: America/Chicago
+    cooldown:
+      default-days: 7
+    labels: [dependencies, github-actions]
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      github-actions:
+        applies-to: version-updates
+        patterns: ['*']

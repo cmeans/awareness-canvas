@@ -1,0 +1,3 @@
+# The maintainer reviews every pull request. The last pattern that matches wins, so
+# more specific ones go below this one.
+* @cmeans

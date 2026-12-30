@@ -1,0 +1,40 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["react", "typescript", "oxc", "jsx-a11y"],
+  "categories": { "correctness": "error", "suspicious": "error" },
+  "rules": {
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "error",
+    "react/no-danger": "error",
+    "react/react-in-jsx-scope": "off",
+    "react/only-export-components": ["error", { "allowConstantExport": true }],
+    "no-restricted-globals": [
+      "error",
+      "localStorage",
+      "sessionStorage",
+      "indexedDB",
+      "caches",
+      "cookieStore"
+    ],
+    "no-restricted-properties": [
+      "error",
+      { "property": "localStorage" },
+      { "property": "sessionStorage" },
+      { "property": "indexedDB" },
+      { "property": "caches" },
+      { "property": "cookie" },
+      { "property": "cookieStore" },
+      { "object": "navigator", "property": "storage" },
+      { "property": "parseHTMLUnsafe" },
+      { "property": "parseFromString" },
+      { "object": "document", "property": "write" },
+      { "object": "document", "property": "writeln" },
+      { "property": "setHTMLUnsafe" },
+      { "property": "createContextualFragment" },
+      { "property": "innerHTML" },
+      { "property": "outerHTML" },
+      { "property": "insertAdjacentHTML" }
+    ]
+  },
+  "ignorePatterns": ["dist"]
+}
