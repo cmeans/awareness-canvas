@@ -13,6 +13,7 @@ import {
   type Me,
   newBackupCodes,
   NoAnswer,
+  NotOffered,
   Refused,
   type Setup,
   setUpCodes,
@@ -21,7 +22,7 @@ import { CodeField } from './CodeField.tsx'
 import { QrCode } from './QrCode.tsx'
 import { button, card, link, mainButton } from './styles.ts'
 import { when } from './when.ts'
-import { wrongCode } from './wrongCode.ts'
+import { isEmptyCode, wrongCode } from './wrongCode.ts'
 
 type Step =
   | { at: 'start' }
@@ -359,7 +360,7 @@ function CodeForm({
     if (sendingRef.current) return
     const typed = code.trim()
     setCode('')
-    if (needsCode && !typed) {
+    if (needsCode && isEmptyCode(typed)) {
       setProblem({ text: 'Type a code first.', withCode: true })
       input.current?.focus()
       return
@@ -379,6 +380,12 @@ function CodeForm({
   }
 
   function explain(error: unknown) {
+    if (error instanceof NotOffered) {
+      setProblem({
+        text: 'This server can’t work with codes right now. Ask whoever runs it.',
+      })
+      return
+    }
     if (!(error instanceof Refused) || error.code === 'unavailable') {
       if (!(error instanceof Refused || error instanceof NoAnswer))
         console.error(error)
@@ -408,6 +415,10 @@ function CodeForm({
       case 'code_needed':
         // Set up meanwhile, in another tab or on another device
         onMe({ codesSetUp: true })
+        if (needsCode) {
+          setProblem({ text: 'Type a code first.', withCode: true })
+          input.current?.focus()
+        }
         return
       case 'setup_ended':
         setProblem({
