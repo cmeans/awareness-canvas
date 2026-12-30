@@ -18,6 +18,14 @@ const fields = Object.fromEntries(
 )
 const save = () => writeFileSync(file, JSON.stringify(world))
 
+/** A call the stand-in can't answer. The test fails, even if the script carries on. */
+function problem(text) {
+  world.problem = text
+  save()
+  console.error(text)
+  process.exit(99)
+}
+
 /** Fails the next times it's asked for this, as the test says. */
 function mayFail(what) {
   if (!world.failures[what]) return
@@ -28,19 +36,31 @@ function mayFail(what) {
 }
 
 function reply(value) {
-  const { stdout, stderr, status } = spawnSync('jq', ['-r', option('--jq')], {
-    input: JSON.stringify(value),
-    encoding: 'utf8',
-  })
+  const { error, stdout, stderr, status } = spawnSync(
+    'jq',
+    ['-r', option('--jq')],
+    { input: JSON.stringify(value), encoding: 'utf8' },
+  )
+  if (error) problem(`jq didn't run: ${error.message}`)
   if (stdout) console.log(stdout.trimEnd())
   if (stderr) console.error(stderr)
   process.exit(status)
 }
 
+/** Only the fields asked for, as `gh pr` gives them */
+function pick(all) {
+  const names = option('--json').split(',')
+  return Object.fromEntries(names.map((name) => [name, all[name]]))
+}
+
 const labels = world.labels.map((name) => ({ name }))
 const [kind, what] = args
 
-if (kind === 'api' && what.includes('/statuses/')) {
+if (
+  kind === 'api' &&
+  what.includes('/statuses/') &&
+  option('--method') === 'POST'
+) {
   mayFail('post')
   const { state, context } = fields
   world.statuses.push({ sha: what.split('/').at(-1), context, state })
@@ -61,16 +81,16 @@ if (kind === 'api' && what.includes('/statuses/')) {
   reply({ workflow_runs: world.runs })
 } else if (kind === 'pr' && what === 'view') {
   mayFail('read')
-  reply({ headRefOid: world.head, labels })
-} else if (kind === 'pr' && what === 'list') {
+  reply(pick({ headRefOid: world.head, labels }))
+} else if (kind === 'pr' && what === 'list' && option('--state') === 'open') {
   mayFail('read')
   reply([
-    {
+    pick({
       number: 1,
       headRefOid: world.head,
-      headRepositoryOwner: { login: 'cmeans' },
-      headRepository: { name: 'awareness-canvas' },
-    },
+      headRepositoryOwner: { login: 'example' },
+      headRepository: { name: 'repo' },
+    }),
   ])
 } else if (kind === 'pr' && what === 'edit') {
   if (args.includes('--remove-label')) {
@@ -83,6 +103,5 @@ if (kind === 'api' && what.includes('/statuses/')) {
   world.comments.push(option('--body'))
   save()
 } else {
-  console.error(`The stand-in doesn't know: gh ${args.join(' ')}`)
-  process.exit(99)
+  problem(`The stand-in doesn't know: gh ${args.join(' ')}`)
 }

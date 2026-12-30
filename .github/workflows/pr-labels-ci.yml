@@ -12,8 +12,9 @@ name: PR Label Automation (CI)
 # If the CI workflow in ci.yml is ever renamed, update the name here too.
 #
 # LIMITATION: workflow_run triggers always run from the default branch
-# (main), not the PR branch. Changes to this file cannot be tested
-# on a PR — they take effect only after merge.
+# (main), not the PR branch. Changes to this file take effect only
+# after merge. .github/tests/ tests the scripts, but not the trigger or the
+# conditions.
 on:
   workflow_run:
     workflows: [CI]

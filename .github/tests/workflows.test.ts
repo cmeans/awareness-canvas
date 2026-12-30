@@ -7,6 +7,7 @@
 import { spawnSync } from 'node:child_process'
 import {
   copyFileSync,
+  chmodSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -19,15 +20,19 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 const workflow = (name: string) =>
   readFileSync(`.github/workflows/${name}`, 'utf8')
 
-/** The script of the step with this name. */
-function script(file: string, step: string): string {
-  const [, after] = workflow(file).split(`- name: ${step}\n`)
-  const lines = after?.split(' run: |\n')[1]?.split('\n') ?? []
+/** The step with this name: its script, and what its variables are set to. */
+function step(file: string, name: string) {
+  const [, after = ''] = workflow(file).split(`- name: ${name}\n`)
+  const [before = '', script = ''] = after.split(' run: |\n')
+  const lines = script.split('\n')
   const end = lines.findIndex((line) => /^ {0,9}\S/.test(line))
-  return lines
-    .slice(0, end === -1 ? undefined : end)
-    .map((line) => line.slice(10))
-    .join('\n')
+  return {
+    env: [...before.matchAll(/^ {10}(\w+): \$\{\{ (.+) \}\}$/gm)],
+    code: lines
+      .slice(0, end === -1 ? undefined : end)
+      .map((line) => line.slice(10))
+      .join('\n'),
+  }
 }
 
 type World = {
@@ -38,6 +43,8 @@ type World = {
   runs: { head_sha: string; conclusion: string | null }[]
   /** How many times each kind of call fails first */
   failures: { post?: number; read?: number; status?: number }
+  /** What went wrong in the stand-in itself */
+  problem?: string
   /** What changes on GitHub right after the first status is posted */
   afterPost?: Partial<World>
 }
@@ -46,12 +53,32 @@ let folder = ''
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), 'workflows-'))
   copyFileSync('.github/tests/gh.mjs', join(folder, 'gh'))
+  // Or bash would skip it and find the real one.
+  chmodSync(join(folder, 'gh'), 0o755)
   // The scripts wait between tries.
   writeFileSync(join(folder, 'sleep'), '#!/bin/sh\n', { mode: 0o755 })
 })
 afterEach(() => rmSync(folder, { recursive: true }))
 
-function run(code: string, start: Partial<World>, env: Record<string, string>) {
+const repo = 'example/repo'
+
+/** Runs a step for this event. A variable set from anything else in it is an error. */
+function run(
+  { env, code }: ReturnType<typeof step>,
+  start: Partial<World>,
+  event: Record<string, string>,
+) {
+  const known: Record<string, string> = {
+    'secrets.GITHUB_TOKEN': 'made-up',
+    'github.repository': repo,
+    'github.event.pull_request.number': '1',
+    ...event,
+  }
+  const variables = env.map(([, name = '', from = '']) => {
+    const value = known[from]
+    if (value === undefined) throw new Error(`${name} is set from ${from}`)
+    return [name, value]
+  })
   const file = join(folder, 'world.json')
   const world: World = {
     head: 'new',
@@ -72,14 +99,12 @@ function run(code: string, start: Partial<World>, env: Record<string, string>) {
       env: {
         PATH: `${folder}:${process.env.PATH}`,
         GH_WORLD: file,
-        REPO: 'cmeans/awareness-canvas',
-        PR: '1',
-        ...env,
+        ...Object.fromEntries(variables),
       },
     },
   )
-  expect(status, stderr).not.toBe(99)
   const after = JSON.parse(readFileSync(file, 'utf8')) as World
+  expect(after.problem, stderr).toBeUndefined()
   return {
     ok: status === 0,
     labels: after.labels,
@@ -91,13 +116,14 @@ function run(code: string, start: Partial<World>, env: Record<string, string>) {
 }
 
 const approved = ['QA Approved']
+const labelsInEvent = 'toJSON(github.event.pull_request.labels.*.name)'
 
 describe('qa-gate.yml', () => {
   const gate = (action: string, label: string, start: Partial<World> = {}) =>
-    run(script('qa-gate.yml', 'Set QA status'), start, {
-      ACTION: action,
-      LABEL: label,
-      EVENT_SHA: 'new',
+    run(step('qa-gate.yml', 'Set QA status'), start, {
+      'github.event.action': action,
+      'github.event.label.name': label,
+      'github.event.pull_request.head.sha': 'new',
     })
 
   test.each(['opened', 'synchronize', 'reopened'])(
@@ -154,6 +180,17 @@ describe('qa-gate.yml', () => {
     })
   })
 
+  test('taking the approval off works even when nothing can be read', () => {
+    const start = { failures: { read: 1 } }
+    expect(gate('unlabeled', 'QA Approved', start).gate).toEqual([
+      'new pending',
+    ])
+  })
+
+  test('an approval that’s already gone again never turns it green', () => {
+    expect(gate('labeled', 'QA Approved').gate).toEqual(['new pending'])
+  })
+
   test('tries three times to post', () => {
     const push = (post: number) =>
       gate('synchronize', '', { failures: { post } })
@@ -164,7 +201,7 @@ describe('qa-gate.yml', () => {
 
 describe('pr-labels.yml', () => {
   const push = (start: Partial<World>) =>
-    run(script('pr-labels.yml', 'Reset labels on new push'), start, {})
+    run(step('pr-labels.yml', 'Reset labels on new push'), start, {})
   const green = [{ sha: 'new', context: 'QA Gate', state: 'success' }]
 
   test('a push takes the approval off, and turns the gate back', () => {
@@ -180,6 +217,25 @@ describe('pr-labels.yml', () => {
     expect(push(start).gate).toEqual(['new success', 'new pending'])
     expect(push({ failures: { status: 1 } }).gate).toEqual(['new pending'])
     expect(push({}).gate).toEqual([])
+  })
+
+  test('a push takes off every label of the last round, and no other', () => {
+    const labels = [
+      'CI Failed',
+      'Ready for QA',
+      'Ready for QA Signoff',
+      'QA Failed',
+      'bug',
+    ]
+    expect(push({ labels })).toMatchObject({
+      labels: ['bug', 'Awaiting CI'],
+      comments: [],
+    })
+  })
+
+  test('tries three times to turn the gate back', () => {
+    const start = { labels: approved, failures: { post: 2 } }
+    expect(push(start)).toMatchObject({ ok: true, gate: ['new pending'] })
   })
 
   test('a push during QA says so', () => {
@@ -198,6 +254,16 @@ describe('pr-labels.yml', () => {
     expect(push(start)).toMatchObject({ ok: false, labels: ['Awaiting CI'] })
   })
 
+  const devDone = (labels: string[], runs: World['runs']) =>
+    run(
+      step('pr-labels.yml', 'Transition after Dev Active removed'),
+      { labels, runs },
+      {
+        'github.event.pull_request.head.sha': 'new',
+        [labelsInEvent]: JSON.stringify(labels),
+      },
+    ).labels
+
   test.each([
     ['success', 'new', ['Ready for QA']],
     ['failure', 'new', ['Awaiting CI']],
@@ -206,31 +272,40 @@ describe('pr-labels.yml', () => {
   ])(
     'Dev Active comes off, with CI %s on the %s commit',
     (conclusion, head_sha, labels) => {
-      const start = {
-        labels: ['Awaiting CI'],
-        runs: [{ head_sha, conclusion }],
-      }
-      const code = script(
-        'pr-labels.yml',
-        'Transition after Dev Active removed',
-      )
-      const env = { PR_LABELS: '["Awaiting CI"]', HEAD_SHA: 'new' }
-      expect(run(code, start, env).labels).toEqual(labels)
+      const runs = [{ head_sha, conclusion }]
+      expect(devDone(['Awaiting CI'], runs)).toEqual(labels)
     },
   )
+
+  test('Dev Active comes off: the newest run counts, and old labels go', () => {
+    const runs = [
+      { head_sha: 'new', conclusion: 'success' },
+      { head_sha: 'new', conclusion: 'failure' },
+    ]
+    const labels = ['Awaiting CI', 'CI Failed']
+    expect(devDone(labels, runs)).toEqual(['Ready for QA'])
+    expect(devDone([], [])).toEqual(['Awaiting CI'])
+  })
 
   test.each([
     ['Ready for QA', ['Awaiting CI', 'CI Failed'], []],
     ['QA Active', ['Ready for QA'], []],
-    ['Dev Active', ['QA Failed', 'Ready for QA'], []],
+    [
+      'Dev Active',
+      ['QA Failed', 'Ready for QA', 'Awaiting CI', 'CI Failed'],
+      [],
+    ],
     ['Ready for QA Signoff', ['QA Active'], []],
     ['QA Failed', ['QA Active', 'Ready for QA Signoff'], []],
     ['QA Approved', ['Ready for QA Signoff', 'bug'], ['bug']],
   ])('adding %s takes off %j', (added, others, left) => {
     const labels = [...others, added]
-    const code = script('pr-labels.yml', 'Clean up stale labels')
-    const env = { ADDED_LABEL: added, PR_LABELS: JSON.stringify(labels) }
-    expect(run(code, { labels }, env).labels).toEqual([...left, added])
+    const cleanUp = step('pr-labels.yml', 'Clean up stale labels')
+    const event = {
+      'github.event.label.name': added,
+      [labelsInEvent]: JSON.stringify(labels),
+    }
+    expect(run(cleanUp, { labels }, event).labels).toEqual([...left, added])
   })
 })
 
@@ -238,20 +313,24 @@ describe('pr-labels-ci.yml', () => {
   const ci = (
     result: 'passed' | 'failed',
     start: Partial<World>,
-    { sha = 'new', repo = 'cmeans/awareness-canvas' } = {},
+    { sha = 'new', from = repo } = {},
   ) => {
-    const step =
+    const name =
       result === 'passed' ? 'Promote to Ready for QA' : 'Set CI Failed'
-    return run(script('pr-labels-ci.yml', step), start, {
-      HEAD_SHA: sha,
-      HEAD_REPO: repo,
+    return run(step('pr-labels-ci.yml', name), start, {
+      'github.event.workflow_run.head_sha': sha,
+      'github.event.workflow_run.head_repository.full_name': from,
     })
   }
 
   test.each([
     ['passed', ['Awaiting CI'], ['Ready for QA']],
     ['passed', ['CI Failed'], ['Ready for QA']],
+    ['passed', ['Awaiting CI', 'CI Failed'], ['Ready for QA']],
+    ['passed', ['bug'], ['bug']],
     ['failed', ['Awaiting CI'], ['CI Failed']],
+    ['failed', ['Awaiting CI', 'Ready for QA'], ['CI Failed']],
+    ['failed', ['bug'], ['bug']],
     ['failed', ['Ready for QA'], ['CI Failed']],
   ] as const)('CI %s: %j becomes %j', (result, before, labels) => {
     expect(ci(result, { labels: [...before] }).labels).toEqual(labels)
@@ -262,7 +341,7 @@ describe('pr-labels-ci.yml', () => {
     (result) => {
       const labels = ['Awaiting CI']
       expect(ci(result, { labels }, { sha: 'old' }).labels).toEqual(labels)
-      expect(ci(result, { labels }, { repo: 'x/fork' }).labels).toEqual(labels)
+      expect(ci(result, { labels }, { from: 'x/fork' }).labels).toEqual(labels)
     },
   )
 
@@ -276,11 +355,11 @@ describe('pr-labels-ci.yml', () => {
   )
 
   test('an unreadable pull request changes nothing, and fails', () => {
-    const start = { labels: ['Awaiting CI'], failures: { read: 1 } }
-    expect(ci('passed', start)).toMatchObject({
-      ok: false,
-      labels: ['Awaiting CI'],
-    })
+    const labels = ['Awaiting CI']
+    for (const result of ['passed', 'failed'] as const) {
+      const start = { labels, failures: { read: 1 } }
+      expect(ci(result, start)).toMatchObject({ ok: false, labels })
+    }
   })
 })
 
@@ -290,6 +369,9 @@ test('a pull request can’t change these workflows for itself, or run its code 
     expect(text).toMatch(/^on:\n {2}(pull_request_target|workflow_run):$/m)
     expect(text).not.toMatch(/^ {2}(pull_request|push|issue_comment):/m)
     expect(text).not.toMatch(/^[ -]*uses:/m)
+    expect(text).not.toMatch(/\bcheckout\b|git (clone|fetch|pull)/)
+    // The check below reads only this form.
+    expect(text).not.toMatch(/\brun:(?! \|\n)/)
     // Names and labels others choose reach a script only through its environment.
     for (const block of text.split(' run: |\n').slice(1))
       expect(block.split(/\n {0,9}\S/)[0]).not.toContain('${{')
