@@ -103,6 +103,7 @@ A is the only one where the "yes" belongs to one exact request.
 - An agent's keys and tokens are refused by the page and everything behind it. Only a browser sign-in made on the site counts.
 - Agents have no tool that approves, adds a passkey or changes notification settings.
 - Each passkey check is made for one request, works once and lasts five minutes.
+- **Where the passkey is kept matters.** Our server asks for a fingerprint, face or PIN, but it has to believe the app that answers. KeePassXC, for example, always reports that the check was done; while its database is unlocked, it only shows a confirmation box to click. Something that controls your computer's mouse could click it. The setup page recommends keeping the passkey on a phone, or in an app that asks for a fingerprint or PIN every time.
 - **What this can't stop:** something that fully controls your computer and browser while you're setting up your first passkey, or that shows you a false screen while you approve. The first-passkey notice is there so you'd find out.
 
 ## Notifications with ntfy
@@ -196,7 +197,7 @@ Browsing or searching entries, trash and expired entries, managing agents, chat,
 
 - Whether WorkOS honors a forced fresh sign-in through its standard OpenID Connect route. Its documentation describes it for its own route. If not, we use that route for the first passkey only.
 - That a sign-in on the site finds the same Awareness user as the same person's sign-in from a chat app.
-- Passkeys on the phones and browsers the first testers use.
+- Passkeys on the phones and browsers the first testers use, and which password managers really ask each time.
 - How long our backups are kept, so the page can say so.
 
 ## Decided by Chris, 2026-12-29
