@@ -20,6 +20,10 @@ updates:
     commit-message:
       prefix: chore
       include: scope
+    ignore:
+      # Follows the Node version in .nvmrc: raise the two together, by hand.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
     groups:
       # What ends up in the page
       npm-production:
