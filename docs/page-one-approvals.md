@@ -98,12 +98,14 @@ A is the only one where the "yes" belongs to one exact request.
 - **More passkeys:** need approval with one you already have. The page suggests adding a second. Many phones and password managers copy passkeys to your other devices anyway.
 - **All lost:** for the beta, the person running the server resets it with a command, after checking it's really you. Self-service recovery comes later, with a waiting period and notices, because recovery is the usual way around a strong lock.
 
+- **If you die or can't act:** someone you trust needs a way in that doesn't depend on knowing how Awareness works. With the passkey in a password file they can already open, and a note there saying what it's for, they have one. Your sign-in account needs to be in there too. The setup page suggests this. A proper "someone I trust" feature is for later, and the person running the server needs a stand-in as well, because they're the one who resets lost passkeys.
+
 ### What stops an agent
 
 - An agent's keys and tokens are refused by the page and everything behind it. Only a browser sign-in made on the site counts.
 - Agents have no tool that approves, adds a passkey or changes notification settings.
 - Each passkey check is made for one request, works once and lasts five minutes.
-- **Where the passkey is kept matters.** Our server asks for a fingerprint, face or PIN, but it has to believe the app that answers. KeePassXC, for example, always reports that the check was done; while its database is unlocked, it only shows a confirmation box to click. Something that controls your computer's mouse could click it. The setup page recommends keeping the passkey on a phone, or in an app that asks for a fingerprint or PIN every time.
+- **Any passkey app works, including the one you already use.** People should keep this passkey where they keep everything else, so that they, or someone they trust, can find it. Some apps ask for less at the moment of approval: KeePassXC, for example, only shows a box to click while its database is unlocked, and our server can't tell. Something controlling the computer's mouse could click it. The setup page says so in a sentence, and suggests approving from a phone that asks for a fingerprint, or setting the app to lock itself quickly. It doesn't tell anyone to switch apps.
 - **What this can't stop:** something that fully controls your computer and browser while you're setting up your first passkey, or that shows you a false screen while you approve. The first-passkey notice is there so you'd find out.
 
 ## Notifications with ntfy
