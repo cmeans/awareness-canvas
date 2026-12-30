@@ -30,6 +30,7 @@ type World = {
     | 'unavailable'
     | 'signed-out'
     | 'stale'
+    | 'no-key'
   /** How many times the page is told the server is down before things work */
   silent: number
 }
@@ -143,6 +144,10 @@ const scenarios: Record<
     'Codes aren’t set up, and the sign-in is too old for it',
     () => ({ codesSetUp: false, trouble: 'stale' }),
   ],
+  'no-key': [
+    'The server can’t work with codes',
+    () => ({ codesSetUp: false, trouble: 'no-key' }),
+  ],
   locked: ['Approvals are locked', () => ({ lockedUntil: minutes(15) })],
   'signed-out': ['Signed out', () => ({ signedIn: false })],
   'signed-out-later': [
@@ -246,6 +251,8 @@ async function answer(req: IncomingMessage, res: ServerResponse) {
       url.pathname,
     )
   )
+    return send(res, 404, 'Not Found', 'text/plain')
+  if (world.trouble === 'no-key' && url.pathname.startsWith('/site/codes/'))
     return send(res, 404, 'Not Found', 'text/plain')
   if (post !== posts) return send(res, 405, 'Method Not Allowed', 'text/plain')
 

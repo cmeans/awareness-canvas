@@ -101,14 +101,14 @@ A 4xx or 5xx status, with:
 
 The page chooses its words by `code`, and shows `message` for one it doesn't know.
 
-Some replies don't have this body: a refused `Origin`, an unknown address or method, and the pages the server shows itself when signing in or out goes wrong. The page treats any reply without it as a general failure.
+Some replies don't have this body: a refused `Origin`, an unknown address or method, and the pages the server shows itself when signing in or out goes wrong. The page treats any reply without it as a general failure, except a 404 that isn't JSON on `/site/codes/*`: then it says that the server can't work with codes.
 
 | `code` | Status | Means | Also has |
 |---|---|---|---|
 | `signed_out` | 401 | Not signed in, or the sign-in ended | |
 | `fresh_sign_in_needed` | 403 | Sign in again first | |
 | `codes_not_set_up` | 409 | Approving needs codes, and there are none yet | |
-| `code_needed` | 409 | `setup` came without a code, and codes are already set up. Not a wrong try | |
+| `code_needed` | 409 | `setup` came without a code, or with only spaces or hyphens, and codes are already set up. Not a wrong try | |
 | `setup_ended` | 409 | `confirm` came with no setup started, or too late. Not a wrong try | |
 | `codes_unreadable` | 409 | The server's key for codes was changed or lost, so none can work. Whoever runs the server has to reset them. Any call with a code can get this | |
 | `bad_request` | 400 | A list call without a valid `state`, `limit` (at most 100) or `offset`, or a body that didn't arrive whole | |

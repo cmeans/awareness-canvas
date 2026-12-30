@@ -8,6 +8,7 @@ import {
   getRequest,
   linkedId,
   NoAnswer,
+  NotOffered,
   Refused,
   setUpCodes,
 } from './api.ts'
@@ -136,4 +137,11 @@ test('backup codes that make no sense count as no answer', async () => {
 test('the address says when the codes page is wanted', () => {
   expect(asksForCodes('?codes')).toBe(true)
   expect(asksForCodes('?request=codes')).toBe(false)
+})
+
+test('a call the server doesn’t have isn’t a missing request', async () => {
+  vi.stubGlobal('fetch', async () => new Response('Not Found', { status: 404 }))
+  await expect(setUpCodes()).rejects.toThrow(NotOffered)
+  reply({ error: { code: 'not_found', message: 'No.' } }, 404)
+  await expect(getRequest(id)).rejects.toThrow(Refused)
 })

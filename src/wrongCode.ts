@@ -7,3 +7,6 @@ export function wrongCode(backup: boolean, triesLeft: number | null): string {
   if (triesLeft === null) return text
   return `${text} ${triesLeft === 1 ? '1 try' : `${triesLeft} tries`} left.`
 }
+
+/** The server ignores spaces and hyphens, so a code needs something else. */
+export const isEmptyCode = (typed: string) => !/[^\s-]/.test(typed)

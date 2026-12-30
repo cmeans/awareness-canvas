@@ -48,6 +48,9 @@ export class Refused extends Error {
 /** No answer, or none that makes sense: whatever was asked for may or may not have happened. */
 export class NoAnswer extends Error {}
 
+/** The server doesn't have this call at all, so nothing happened and trying again won't help. */
+export class NotOffered extends NoAnswer {}
+
 export async function getMe(): Promise<Me> {
   const me = await call('/site/me')
   if (typeof me.name !== 'string') throw new NoAnswer()
@@ -150,15 +153,20 @@ async function call(
         body: JSON.stringify(body),
       }),
     })
+    // Every 404 that's about something else says so in JSON.
+    if (response.status === 404 && !isJson(response)) throw new NotOffered()
     reply = await response.json()
-  } catch {
-    throw new NoAnswer()
+  } catch (error) {
+    throw error instanceof NotOffered ? error : new NoAnswer()
   }
   if (!isObject(reply)) throw new NoAnswer()
   if (response.ok) return reply
   if (isObject(reply.error)) throw new Refused(reply.error)
   throw new NoAnswer()
 }
+
+const isJson = (response: Response) =>
+  response.headers.get('Content-Type')?.includes('json') === true
 
 function readRequest(value: unknown): ApprovalRequest {
   if (
