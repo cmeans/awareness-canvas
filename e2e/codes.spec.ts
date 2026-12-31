@@ -60,7 +60,8 @@ const states: Record<string, (page: Page) => Promise<void>> = {
     await start(page)
     await expect(page.getByText('Open your authenticator app')).toBeVisible()
     await expect(page.getByText('Your app now lists')).toBeVisible()
-    await page.getByText('Type a key instead').click()
+    await expect(page.getByText('If nothing opens')).toBeVisible()
+    await page.getByText('Type a key instead', { exact: true }).click()
     await expect(page.getByText('JBSW Y3DP')).toBeVisible()
   },
   'backup codes': async (page) => {
@@ -204,7 +205,7 @@ test('the QR code and the key say what the server sent', async ({ page }) => {
     )
     .join('')
   await expect(drawn.locator('path')).toHaveAttribute('d', path)
-  await page.getByText('Type a key instead').click()
+  await page.getByText('Type a key instead', { exact: true }).click()
   const shown = await page.getByText(/^JBSW /).textContent()
   expect(shown?.replaceAll(' ', '')).toBe(secret)
 })
@@ -466,7 +467,7 @@ const clipboard = async (page: Page, works = true) => {
 test('the key and the backup codes can be copied', async ({ page }) => {
   const copied = await clipboard(page)
   await start(page)
-  await page.getByText('Type a key instead').click()
+  await page.getByText('Type a key instead', { exact: true }).click()
   await button(page, 'Copy key').click()
   await expect(page.getByText('Copied', { exact: true })).toBeVisible()
   expect(await copied()).toMatch(/^[A-Z2-7]{16,}$/)

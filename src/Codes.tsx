@@ -196,7 +196,8 @@ export function Codes({ me, onMe, onSignedOut, onCheck }: Props) {
           <a href={setup.uri} className={link}>
             open it from here
           </a>{' '}
-          and go on to step 3.
+          and go on to step 3. If nothing opens, use “Type a key instead” in
+          step 2.
         </p>
         <ol className="mt-5 list-decimal space-y-6 pl-5">
           <li>
