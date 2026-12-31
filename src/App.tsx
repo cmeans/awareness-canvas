@@ -95,6 +95,10 @@ export function App() {
 
   const waiting =
     page.at === 'ready' ? page.requests.filter(isWaiting).length : 0
+  // On the page, and too late to answer
+  const missed =
+    page.at === 'ready' &&
+    page.requests.some(({ state }) => state === 'expired' || state === 'gone')
   useEffect(() => {
     // Coming back to a page with nothing to do: see if there is now. With something waiting,
     // the person may be back from their authenticator app, so nothing may move.
@@ -189,7 +193,7 @@ export function App() {
           </h1>
           <p className="mt-2">
             {page.at === 'signed-out'
-              ? 'Some things your AI agents can’t do without a yes from you. Sign in to see what’s waiting.'
+              ? 'Some things your AI agents can’t do without a yes from you. Sign in to go on.'
               : page.at === 'signed-out-later' && page.answering
                 ? 'Your last answer didn’t go through. Sign in again to give it.'
                 : 'Sign in again to go on.'}
@@ -232,10 +236,10 @@ export function App() {
       {waiting > 0 && (
         <p className="mt-2">
           Your AI agents can’t do {waiting === 1 ? 'this' : 'these'} without
-          you. Nothing happens unless you approve.
+          you. It’s up to you.
         </p>
       )}
-      {waiting === 0 && !missing && (
+      {waiting === 0 && !missing && !missed && (
         <p className="mt-2">
           You’re all caught up. When an agent needs a yes from you, you’ll find
           it here.

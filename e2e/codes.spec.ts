@@ -60,7 +60,6 @@ const states: Record<string, (page: Page) => Promise<void>> = {
   'set up': async (page) => {
     await open(page, 'one')
     await expect(heading(page, 'Your codes')).toBeVisible()
-    await expect(page.getByText('You’re all set')).toBeVisible()
   },
   'wrong code': async (page) => {
     await start(page)
@@ -87,7 +86,6 @@ const states: Record<string, (page: Page) => Promise<void>> = {
   locked: async (page) => {
     await open(page, 'locked')
     await expect(page.getByRole('alert')).toContainText('five wrong codes')
-    await expect(page.getByText('all set')).toHaveCount(0)
   },
   'answer lost': async (page) => {
     await start(page, 'no-codes-lost')

@@ -227,7 +227,7 @@ export function Codes({ me, onMe, onSignedOut, onCheck }: Props) {
       <>
         {heading('Set up codes')}
         <p className="mt-2">
-          You do this once, and then you can approve. A code shows that it’s you
+          Once this is done, you can approve. A code shows that it’s you
           approving, and not an AI agent. You need an authenticator app, or a
           password app that makes six-digit codes.
         </p>
@@ -253,9 +253,7 @@ export function Codes({ me, onMe, onSignedOut, onCheck }: Props) {
     <>
       {heading('Your codes')}
       <p className="mt-2">
-        {me.lockedUntil === null
-          ? 'You’re all set: you approve with codes from your authenticator app.'
-          : 'Codes from an authenticator app are set up.'}
+        You approve with codes from your authenticator app.
       </p>
       {me.lockedUntil !== null && (
         <p role="alert" className={`${card(true)} mt-4`}>

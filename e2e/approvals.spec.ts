@@ -135,14 +135,23 @@ test('says where you are, and what’s expected of you', async ({ page }) => {
   await open(page, 'one')
   await expect(page).toHaveTitle('Awareness Approvals')
   await expect(page.getByRole('banner')).toHaveText('Awareness Approvals')
-  const nothingYet = 'without you. Nothing happens unless you approve.'
-  await expect(page.getByText(`can’t do this ${nothingYet}`)).toBeVisible()
+  const upToYou = 'without you. It’s up to you.'
+  await expect(page.getByText(`can’t do this ${upToYou}`)).toBeVisible()
   await expect(page.getByText('all caught up')).toHaveCount(0)
   await approve(page)
   await expect(page.getByText('You’re all caught up.')).toBeVisible()
-  await expect(page.getByText(nothingYet)).toHaveCount(0)
+  await expect(page.getByText(upToYou)).toHaveCount(0)
   await open(page, 'several')
-  await expect(page.getByText(`can’t do these ${nothingYet}`)).toBeVisible()
+  await expect(page.getByText(`can’t do these ${upToYou}`)).toBeVisible()
+  await expect(page.getByText('Its request number should match')).toBeVisible()
+  await expect(page.getByText('check that the address')).toBeVisible()
+  await open(page, 'nothing', id(44))
+  await expect(heading(page, 'Approved Test request')).toBeVisible()
+  await expect(page.getByText('all caught up')).toBeVisible()
+  // Not next to a request that was missed
+  await open(page, 'nothing', id(42))
+  await expect(page.getByText('Expired: nothing happened')).toBeVisible()
+  await expect(page.getByText('all caught up')).toHaveCount(0)
   // Not next to "the request in your link isn't here"
   await open(page, 'nothing', id(999))
   await expect(page.getByText('isn’t here')).toBeVisible()
@@ -486,6 +495,7 @@ test('a request that’s gone can’t be answered', async ({ page }) => {
   ).toBeFocused()
   await expect(heading(page, 'Nothing needs your approval')).toBeVisible()
   await expect(button(page, 'Decline')).toHaveCount(0)
+  await expect(page.getByText('all caught up')).toHaveCount(0)
 })
 
 test('the focus stays on the button after a failure', async ({ page }) => {
