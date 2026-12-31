@@ -10,10 +10,12 @@ import { createHash } from 'node:crypto'
 import {
   copyFileSync,
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -477,6 +479,131 @@ test('a pull request can’t change these workflows for itself, or run its code 
     for (const block of text.split(' run: |\n').slice(1))
       expect(block.split(/\n {0,9}\S/)[0]).not.toContain('${{')
   }
+})
+
+// Without these, something in a pull request could be left out of its scan, and the check stay green.
+describe('the scans', () => {
+  /** What the secret scan runs, with this as gitleaks' output and exit code. */
+  const secrets = (base: string, says = 'no leaks found', exit = 0) => {
+    const { code } = step('gitleaks.yml', 'Scan for secrets')
+    const { status } = spawnSync(
+      'bash',
+      [
+        '-e',
+        '-c',
+        `docker() { printf '%s\\n' "$@" > args; echo "$SAYS"; return $EXIT; }\n${code}`,
+      ],
+      {
+        cwd: folder,
+        env: {
+          PATH: process.env.PATH,
+          PWD: folder,
+          RUNNER_TEMP: folder,
+          BASE: base,
+          HEAD: 'new',
+          IMAGE: 'image',
+          SAYS: says,
+          EXIT: String(exit),
+        },
+      },
+    )
+    const args = readFileSync(join(folder, 'args'), 'utf8').trim().split('\n')
+    return { status, args }
+  }
+
+  test('gitleaks reads every commit, and only its own rules count', () => {
+    const text = workflow('gitleaks.yml')
+    expect(text).toContain('fetch-depth: 0')
+    expect(text).toMatch(
+      /GITLEAKS_CONFIG_TOML: \|\n +\[extend\]\n +useDefault = true\n/,
+    )
+    // Git's empty tree
+    expect(text).toContain(
+      'GIT_ATTR_SOURCE: 4b825dc642cb6eb9a060e54bf8d69288fbee4904\n',
+    )
+    const { status, args } = secrets('old')
+    expect(status).toBe(0)
+    expect(args.slice(args.indexOf('-e'))).toEqual([
+      '-e',
+      'GITLEAKS_CONFIG_TOML',
+      '-e',
+      'GIT_ATTR_SOURCE',
+      'image',
+      'git',
+      '/repo',
+      '--redact',
+      '--verbose',
+      '--no-color',
+      '--ignore-gitleaks-allow',
+      '--log-opts=-m --text old..new',
+    ])
+    // On main, all of them
+    expect(secrets('').args.at(-1)).toBe('--log-opts=-m --text new')
+  })
+
+  test('a leak or an error fails the secret scan', () => {
+    expect(secrets('old', 'leaks found: 1', 1).status).toBe(1)
+    expect(secrets('old', '5:37AM ERR stderr is not empty').status).toBe(1)
+  })
+
+  test('the secret scan compares the right commits', () => {
+    const { env } = step('gitleaks.yml', 'Scan for secrets')
+    expect(env.map(([, name, value]) => [name, value])).toEqual([
+      ['BASE', 'github.event.pull_request.base.sha'],
+      ['HEAD', 'github.event.pull_request.head.sha || github.sha'],
+    ])
+  })
+
+  /** Runs this step of the code scan in the folder. */
+  const code = (name: string) =>
+    spawnSync('bash', ['-e', '-c', step('semgrep.yml', name).code], {
+      cwd: folder,
+    }).status
+
+  test('no file opts out of semgrep', () => {
+    mkdirSync(join(folder, 'src'))
+    for (const place of ['', 'src'])
+      writeFileSync(join(folder, place, '.semgrepignore'), '*')
+    expect(code('Let no file opt out')).toBe(0)
+    // Empty, not gone: without one, folders such as tests are skipped.
+    expect(readFileSync(join(folder, '.semgrepignore'), 'utf8')).toBe('')
+    expect(existsSync(join(folder, 'src', '.semgrepignore'))).toBe(false)
+  })
+
+  test('scripts that semgrep has no rules for are refused', () => {
+    const refuse = () => code("Refuse scripts the rules don't know")
+    mkdirSync(join(folder, 'src'))
+    for (const name of ['a.ts', 'a.tsx', 'a.css', 'a.svg'])
+      writeFileSync(join(folder, 'src', name), '')
+    expect(refuse()).toBe(0)
+    for (const name of [
+      'src/x.foo',
+      'src/x.TS',
+      'src/x.js',
+      'src/x',
+      'x.mts',
+      'x.cts',
+      'x.vue',
+    ]) {
+      writeFileSync(join(folder, name), '')
+      expect(refuse(), name).toBe(1)
+      rmSync(join(folder, name))
+    }
+    expect(refuse()).toBe(0)
+    symlinkSync('../x', join(folder, 'src', 'link.ts'))
+    expect(refuse()).toBe(1)
+  })
+
+  test('semgrep fails on a finding, and nothing makes it skip one', () => {
+    const flags = step('semgrep.yml', 'Run Semgrep').code
+    for (const flag of [
+      '--error',
+      '--disable-nosem',
+      '--max-target-bytes 0',
+      '--timeout 0',
+    ])
+      expect(flags).toContain(` ${flag} \\\n`)
+  })
 })
 
 // The stand-in answers whatever a job may do. GitHub refuses a write its job has no
