@@ -48,6 +48,11 @@ const states: Record<string, (page: Page) => Promise<void>> = {
     await open(page, 'several')
     await expect(heading(page, '3 things need your approval')).toBeVisible()
   },
+  'signing out': async (page) => {
+    await open(page, 'one')
+    await page.getByText('Sign out', { exact: true }).click()
+    await expect(button(page, 'Sign out of this site')).toBeVisible()
+  },
   'nothing waiting, earlier ones open': async (page) => {
     await open(page, 'nothing')
     await openEarlier(page)
@@ -134,7 +139,7 @@ for (const [name, reach] of Object.entries(states)) {
 test('says where you are, and what’s expected of you', async ({ page }) => {
   await open(page, 'one')
   await expect(page).toHaveTitle('Awareness Approvals')
-  await expect(page.getByRole('banner')).toHaveText('Awareness Approvals')
+  await expect(page.getByRole('banner')).toContainText('Awareness Approvals')
   const upToYou = 'without you. It’s up to you.'
   await expect(page.getByText(`can’t do this ${upToYou}`)).toBeVisible()
   await expect(page.getByText('all caught up')).toHaveCount(0)
@@ -339,10 +344,42 @@ test('never sends a made-up link through sign-in', async ({ page }) => {
   )
 })
 
-test('signs out', async ({ page }) => {
+for (const path of ['/', '/?codes']) {
+  test(`says who is signed in, and signs out, at the top of ${path}`, async ({
+    page,
+  }) => {
+    await open(page, 'several')
+    await page.goto(path)
+    const top = page.getByRole('banner')
+    await expect(top).toContainText('Signed in as “Chris”')
+    await expect(button(page, 'Sign out of this site')).toBeHidden()
+    await top.getByText('Sign out', { exact: true }).press('Enter')
+    await expect(top).toContainText('This signs you out of this site only.')
+    await button(page, 'Sign out of this site').click()
+    await expect(heading(page, 'Welcome')).toBeVisible()
+    await expect(page.getByText('Signed in as')).toHaveCount(0)
+  })
+}
+
+test('a very long name fits, with nothing hidden', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
   await open(page, 'one')
-  await button(page, 'Sign out').click()
-  await expect(heading(page, 'Welcome')).toBeVisible()
+  const name = `Dr\u202E ${'long'.repeat(60)}`
+  await page.route('**/site/me', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({
+      response,
+      json: { ...(await response.json()), name },
+    })
+  })
+  await page.reload()
+  const top = page.getByRole('banner')
+  await expect(top).toContainText(`[U+202E] ${'long'.repeat(60)}”`)
+  const { scrollWidth, clientWidth } = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    clientWidth: document.documentElement.clientWidth,
+  }))
+  expect(scrollWidth).toBeLessThanOrEqual(clientWidth)
 })
 
 test('shows earlier requests ten at a time', async ({ page }) => {
@@ -662,12 +699,13 @@ test('one that expired leaves the keyboard focus alone elsewhere on the page', a
   await comeBack(page)
   const request = await (await answer).json()
   await reply(page, one, 200, { ...request, state: 'expired' })
-  await button(page, 'Sign out').focus()
+  const elsewhere = page.getByRole('link', { name: 'Codes and backup codes' })
+  await elsewhere.focus()
   await comeBack(page)
   await expect(
     heading(page, 'Expired: nothing happened Test request'),
   ).toBeVisible()
-  await expect(button(page, 'Sign out')).toBeFocused()
+  await expect(elsewhere).toBeFocused()
 })
 
 test('coming back never undoes an answer given meanwhile', async ({ page }) => {

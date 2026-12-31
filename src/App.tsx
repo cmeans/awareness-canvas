@@ -214,7 +214,7 @@ export function App() {
     setPage({ at: 'signed-out-later', answering })
   if (codes) {
     return (
-      <Frame>
+      <Frame me={me}>
         <Codes
           me={me}
           onMe={changeMe}
@@ -225,7 +225,7 @@ export function App() {
     )
   }
   return (
-    <Frame>
+    <Frame me={me}>
       <h1 ref={title} tabIndex={-1} className="text-2xl font-semibold">
         {waiting === 0
           ? 'Nothing needs your approval'
@@ -286,24 +286,10 @@ export function App() {
             You never need a link: you can always open this page yourself.
           </li>
         </ul>
-        <h2 className="mt-6 text-base font-semibold text-text">Your account</h2>
-        <p className="mt-2">
-          Signed in as <Quote text={me.name} />.
-        </p>
-        <p className="mt-3">
+        <p className="mt-6">
           <a href="/?codes" className={link}>
             Codes and backup codes
           </a>
-        </p>
-        <form method="post" action="/site/signout" className="mt-4">
-          <button type="submit" className={button}>
-            Sign out
-          </button>
-        </form>
-        <p className="mt-3">
-          This signs you out of this site only. On a shared computer, also sign
-          out of the account you signed in with, or the next person may get
-          straight back in.
         </p>
       </footer>
     </Frame>
@@ -324,7 +310,8 @@ function refreshed(now: Page, next: Page): Page {
 
 const isWaiting = (request: ApprovalRequest) => request.state === 'waiting'
 
-function Frame({ children }: { children: ReactNode }) {
+/** What every page has around it. Signed in, it says as whom: some people have two accounts. */
+function Frame({ me, children }: { me?: Me; children: ReactNode }) {
   return (
     <div className="mx-auto max-w-2xl px-4 py-6">
       <header className="mb-8 print:hidden">
@@ -335,6 +322,30 @@ function Frame({ children }: { children: ReactNode }) {
           </picture>
           <span className="text-xl font-medium">Awareness Approvals</span>
         </a>
+        {me && (
+          <div className="mt-4 text-sm text-quiet">
+            <p>
+              Signed in as <Quote text={me.name} />
+            </p>
+            <details>
+              <summary className={`${link} w-fit py-1`}>Sign out</summary>
+              <form
+                method="post"
+                action="/site/signout"
+                className={`${card()} mt-2`}
+              >
+                <p>
+                  This signs you out of this site only. On a shared computer,
+                  also sign out of the account you signed in with, or the next
+                  person may get straight back in.
+                </p>
+                <button type="submit" className={`${button} mt-3`}>
+                  Sign out of this site
+                </button>
+              </form>
+            </details>
+          </div>
+        )}
       </header>
       <main>{children}</main>
     </div>

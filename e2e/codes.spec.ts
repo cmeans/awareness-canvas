@@ -213,7 +213,7 @@ test('one answer at a time, and a code is cleared after each try', async ({
   await button(page, 'Finish').click()
   await expect(box).toHaveValue('')
   await box.fill('111111')
-  await page.locator('form').evaluate((form: HTMLFormElement) => {
+  await page.locator('main form').evaluate((form: HTMLFormElement) => {
     form.requestSubmit()
     form.requestSubmit()
   })
