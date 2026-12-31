@@ -153,6 +153,11 @@ export function Agents({ me, onMe, onSignedOut }: Props) {
           Put it in the settings of the agent, where it asks for a key or token.
           It works until {when(made.entry.expires)}.
         </p>
+        {address !== null &&
+          plainAddress.test(address) &&
+          plainName.test(made.agent) && (
+            <ForClaudeCode agent={made.agent} address={address} />
+          )}
         <p className="mt-2">
           Anyone who has the key can use your Awareness as this agent, so don’t
           paste it into a chat. If someone else may have seen it, cancel it here
@@ -271,6 +276,75 @@ export function Agents({ me, onMe, onSignedOut }: Props) {
       )}
       <Back />
     </>
+  )
+}
+
+// These go into commands as they are, so nothing a shell could read as more than that
+const plainAddress = /^https?:\/\/[\w.:/-]+$/
+const plainName = /^[a-z0-9][a-z0-9._-]{0,63}$/
+const guide =
+  'https://github.com/cmeans/mcp-awareness/blob/main/docs/auth-setup.md#mcp-awareness-key'
+
+/** The commands never contain the key, or it would stay in the terminal's history. */
+function ForClaudeCode({ agent, address }: { agent: string; address: string }) {
+  const save = `mcp-awareness-key save --agent ${agent} --server ${address}`
+  const settings = JSON.stringify({
+    type: 'http',
+    url: address,
+    headersHelper: `mcp-awareness-key headers --agent ${agent}`,
+  })
+  const connect = `claude mcp add-json awareness '${settings}'`
+  return (
+    <details className="mt-3">
+      <summary className="cursor-pointer text-accent underline">
+        If the agent runs in Claude Code
+      </summary>
+      <p className="mt-2">
+        Two commands keep the key in your computer’s password store, where
+        Claude Code gets it each time it connects. They need a small program,
+        mcp-awareness-key:{' '}
+        <a
+          href={guide}
+          target="_blank"
+          rel="noreferrer"
+          className="text-accent underline"
+        >
+          how to install it (opens a new tab)
+        </a>
+        . On Windows, or if several agents start in the same folder or repo (its
+        worktrees too), follow that guide in place of step 2.
+      </p>
+      <ol className="mt-2 grid list-decimal gap-3 pl-5">
+        <li>
+          Run this. When it asks for the key, copy the key above and paste it;
+          it won’t show.
+          <Command name="Copy the command that saves the key" text={save} />
+        </li>
+        <li>
+          The first time only: connect Claude Code, in the folder where you
+          start this agent.
+          <Command
+            name="Copy the command that connects Claude Code"
+            text={connect}
+          />
+          If it says that awareness already exists, that folder still connects
+          the old way, or as another agent. If it shouldn’t, remove that first,
+          then run the command above again:
+          <Command
+            name="Copy the command that removes the old connection"
+            text="claude mcp remove awareness -s local"
+          />
+        </li>
+      </ol>
+    </details>
+  )
+}
+
+function Command({ name, text }: { name: string; text: string }) {
+  return (
+    <p className="mt-1 font-mono text-sm wrap-anywhere">
+      <code>{text}</code> <CopyButton name={name} text={text} />
+    </p>
   )
 }
 

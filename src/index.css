@@ -31,3 +31,8 @@ body {
   background: var(--page);
   color: var(--text);
 }
+
+/* Or JetBrains Mono joins signs such as :// into one, which looks like a space after "https:". */
+.font-mono {
+  font-variant-ligatures: none;
+}
