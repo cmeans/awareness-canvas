@@ -56,7 +56,7 @@ const states: Record<string, (page: Page) => Promise<void>> = {
     await open(page, 'no-agents')
     await expect(page.getByText('You have no agents here yet.')).toBeVisible()
     // The server doesn't know its address either.
-    await expect(page.getByText('Give them this address')).toHaveCount(0)
+    await expect(page.getByText('connect to this address')).toHaveCount(0)
     await expect(page.getByText('null')).toHaveCount(0)
   },
   'odd names': async (page) => {
@@ -140,7 +140,11 @@ test('the main page links here, unless the server is too old', async ({
 
 test('adding an agent and making its first key', async ({ page }) => {
   await open(page)
-  await expect(page.getByText('they can sign in by themselves')).toBeVisible()
+  // Never that Claude Code needs no key: its agents would then share one identity.
+  await expect(page.getByText('Give each agent its own key.')).toBeVisible()
+  await expect(page.getByText('several Claude Code agents')).toBeVisible()
+  await expect(page.getByText('look like one')).toBeVisible()
+  await expect(page.getByText(/needs? no key/)).toHaveCount(0)
   await expect(page.getByText('https://awareness.example/mcp')).toBeVisible()
   await add(page, 'dev-website')
   await expect(heading(page, '“dev-website”')).toBeFocused()

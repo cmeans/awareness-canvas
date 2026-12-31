@@ -86,6 +86,8 @@ A request:
 
 ## Agents and their keys
 
+Each agent gets a key of its own, also each Claude Code agent (one for each role and repo), so that Awareness knows which one made a call. An app that signs in as the person needs no key, but all the agents in it then look like one. The page says so, and never that Claude Code needs no key.
+
 | Call | Reply |
 |---|---|
 | `GET /site/agents` | `{"entries": [...], "mcp_url": "https://.../mcp"}`: all of them, by name. `mcp_url` is the address an agent connects to, or null if the server doesn't know it |

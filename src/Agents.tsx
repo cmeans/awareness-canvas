@@ -188,19 +188,21 @@ export function Agents({ me, onMe, onSignedOut }: Props) {
     <>
       {heading('Agents and their keys')}
       <p className="mt-2">
-        <b>Claude and Claude Code need no key:</b> they can sign in by
-        themselves.
-        {typeof list !== 'string' &&
-          list.address !== null &&
-          ' Give them this address:'}
+        <b>Give each agent its own key.</b> Awareness then knows which one did
+        what, and you can stop one without stopping the others. If you run
+        several Claude Code agents, add each one here, for example dev-website
+        and qa-website.
+      </p>
+      <p className="mt-2">
+        An app can also connect without a key, by signing in as you. Awareness
+        then sees only the app: agents that share it look like one.
       </p>
       {typeof list !== 'string' && list.address !== null && (
-        <Address address={list.address} />
+        <>
+          <p className="mt-2">They all connect to this address:</p>
+          <Address address={list.address} />
+        </>
       )}
-      <p className="mt-2">
-        Anything else that connects to your Awareness, such as a script, needs a
-        key. Add it here, then make a key for it.
-      </p>
       {me.lockedUntil !== null && (
         <p role="alert" className={`${card(true)} mt-4`}>
           There were five wrong codes in a row, so codes don’t work until{' '}
