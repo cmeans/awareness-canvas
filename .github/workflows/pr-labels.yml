@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 Chris Means
-# From cmeans/mcp-awareness, except on-push, which is cmeans/mcp-synology's.
+# From cmeans/mcp-awareness, except the permissions, on-push (which is cmeans/mcp-synology's),
+# and on-unlabel, which reads the PR as it is now, counts the newest CI run even while it runs,
+# and leaves a review alone.
 
 name: PR Label Automation
 
@@ -23,7 +25,6 @@ on:
 
 permissions:
   pull-requests: write
-  checks: read
 
 jobs:
   # When a PR is opened or new commits are pushed, reset to Awaiting CI.
@@ -138,24 +139,46 @@ jobs:
             exit 1
           fi
 
-  # When Dev Active is removed manually, check if CI already passed.
-  # If yes, promote straight to Ready for QA. If no, Awaiting CI is
-  # already present and on-ci-pass will promote when CI completes.
+  # When Dev Active is removed manually: a review in progress, or a failed one, is left alone.
+  # Otherwise it's Ready for QA if the newest CI run passed, and Awaiting CI if not
+  # (on-ci-pass then promotes it when CI completes).
   on-unlabel:
     if: >-
       github.event.action == 'unlabeled'
       && github.event.label.name == 'Dev Active'
     runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+      contents: read
+      actions: read # the newest CI run, below
     steps:
       - name: Transition after Dev Active removed
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
           PR: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          # Check if CI already passed for the head commit.
+          set -eu
+          # Read now, not from the event, as on-push does: a push or a label since then counts.
+          INFO=$(gh pr view "$PR" --repo "$REPO" --json headRefOid,labels \
+            --jq '[.headRefOid, ([.labels[].name] | tojson)] | @tsv')
+          PR_LABELS=${INFO#*$'\t'}
+          if [ "${INFO%%$'\t'*}" != "$HEAD_SHA" ]; then
+            echo "A newer commit was pushed — on-push and its CI run set the labels"
+            exit 0
+          fi
+
+          # A review in progress, or one that failed, isn't disturbed.
+          for QA_STATE in "QA Active" "Ready for QA Signoff" "QA Approved" "QA Failed"; do
+            if echo "$PR_LABELS" | grep -q "\"$QA_STATE\""; then
+              echo "$QA_STATE present — leaving the labels alone"
+              exit 0
+            fi
+          done
+
+          # Check if CI already passed for the head commit: its newest run, even if that one
+          # hasn't finished (an older success says nothing about it).
           # HEAD_SHA/PR/REPO come via env (not direct GHA expressions)
           # for cascade consistency with pr-labels-ci.yml hardening.
           #
@@ -166,8 +189,8 @@ jobs:
           # exist (suspected stale internal index). Unfiltered listings hit
           # a different code path and return correct results. See cmeans/mcp-awareness#406.
           CI_CONCLUSION=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?per_page=50" \
-            --jq '.workflow_runs[] | select(.head_sha == env.HEAD_SHA) | .conclusion // empty' \
-            2>/dev/null | head -1) || true
+            --jq '[.workflow_runs[] | select(.head_sha == env.HEAD_SHA)][0].conclusion // empty' \
+            2>/dev/null) || true
 
           if [ "$CI_CONCLUSION" = "success" ]; then
             # CI passed — promote to Ready for QA
@@ -183,7 +206,7 @@ jobs:
             fi
             gh pr edit "$PR" --repo "$REPO" --add-label "Ready for QA"
           else
-            # CI hasn't passed — Awaiting CI should already be present
+            # CI hasn't passed. Adding Dev Active took Awaiting CI off: put it back.
             if ! echo "$PR_LABELS" | grep -q '"Awaiting CI"'; then
               gh pr edit "$PR" --repo "$REPO" --add-label "Awaiting CI"
             fi
