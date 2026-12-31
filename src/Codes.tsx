@@ -1,29 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 Chris Means
-import {
-  type ReactNode,
-  type RefObject,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import {
   confirmCodes,
   type Me,
   newBackupCodes,
-  NoAnswer,
-  NotOffered,
-  Refused,
   type Setup,
   setUpCodes,
 } from './api.ts'
-import { CodeField } from './CodeField.tsx'
+import { CodeForm } from './CodeForm.tsx'
 import { CopyButton } from './CopyButton.tsx'
 import { QrCode } from './QrCode.tsx'
 import { button, card, link, mainButton } from './styles.ts'
 import { when } from './when.ts'
-import { isEmptyCode, usedCode, wrongCode } from './wrongCode.ts'
 
 type Step =
   | { at: 'start' }
@@ -384,179 +373,5 @@ function Back() {
         Back to your approvals
       </a>
     </p>
-  )
-}
-
-type FormProps = {
-  onMe: (changes: Partial<Me>) => void
-  onSignedOut: () => void
-  /** Shared by the forms on the page */
-  sendingRef: RefObject<boolean>
-  busy: boolean
-  onBusy: (busy: boolean) => void
-  action: string
-  label?: string
-  backupWorks?: boolean
-  needsCode?: boolean
-  onSubmit: (code: string) => Promise<void>
-  /** What to say when it's not known whether it happened, or what to do then */
-  unsure?: string
-  onUnsure?: () => void
-}
-
-function CodeForm({
-  onMe,
-  onSignedOut,
-  sendingRef,
-  busy,
-  onBusy,
-  action,
-  label,
-  backupWorks = false,
-  needsCode = true,
-  onSubmit,
-  unsure,
-  onUnsure,
-}: FormProps) {
-  const id = useId()
-  const [code, setCode] = useState('')
-  const [backup, setBackup] = useState(false)
-  const [mine, setMine] = useState(false)
-  const [problem, setProblem] = useState<{
-    text: ReactNode
-    withCode?: boolean
-  } | null>(null)
-  const input = useRef<HTMLInputElement>(null)
-
-  async function submit() {
-    if (sendingRef.current) return
-    const typed = code.trim()
-    setCode('')
-    if (needsCode && isEmptyCode(typed)) {
-      setProblem({ text: 'Type a code first.', withCode: true })
-      input.current?.focus()
-      return
-    }
-    sendingRef.current = true
-    onBusy(true)
-    setMine(true)
-    setProblem(null)
-    try {
-      await onSubmit(typed)
-    } catch (error) {
-      explain(error)
-    }
-    sendingRef.current = false
-    onBusy(false)
-    setMine(false)
-  }
-
-  function explain(error: unknown) {
-    if (error instanceof NotOffered) {
-      setProblem({
-        text: 'This server can’t work with codes right now. Ask whoever runs it.',
-      })
-      return
-    }
-    if (!(error instanceof Refused) || error.code === 'unavailable') {
-      if (!(error instanceof Refused || error instanceof NoAnswer))
-        console.error(error)
-      if (onUnsure) onUnsure()
-      else setProblem({ text: unsure })
-      return
-    }
-    switch (error.code) {
-      case 'signed_out':
-        onSignedOut()
-        return
-      case 'fresh_sign_in_needed':
-        setProblem({
-          text: (
-            <>
-              For this, sign in again first.{' '}
-              <a
-                href={`/site/signin?return=${encodeURIComponent('/?codes')}&fresh=1`}
-                className={link}
-              >
-                Sign in again
-              </a>
-            </>
-          ),
-        })
-        return
-      case 'code_needed':
-        // Set up meanwhile, in another tab or on another device
-        onMe({ codesSetUp: true })
-        if (needsCode) {
-          setProblem({ text: 'Type a code first.', withCode: true })
-          input.current?.focus()
-        }
-        return
-      case 'setup_ended':
-        setProblem({
-          text: 'This setup took too long. Load this page again to start over.',
-        })
-        return
-      case 'codes_not_set_up':
-        setProblem({
-          text: 'Your codes aren’t set up any more. Load this page again.',
-        })
-        return
-      case 'locked':
-        if (error.until !== null && Date.parse(error.until) > Date.now())
-          onMe({ lockedUntil: error.until })
-        setProblem({
-          text: 'There were too many wrong codes, so codes don’t work for up to 15 minutes. Try again later.',
-        })
-        return
-      case 'code_used':
-        setProblem({ text: usedCode, withCode: true })
-        input.current?.focus()
-        return
-      case 'wrong_code':
-        setProblem({ text: wrongCode(backup, error.triesLeft), withCode: true })
-        input.current?.focus()
-        return
-      default:
-        setProblem({ text: error.message })
-    }
-  }
-
-  return (
-    <form
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault()
-        void submit()
-      }}
-    >
-      {needsCode && (
-        <CodeField
-          id={`${id}-code`}
-          input={input}
-          code={code}
-          onCode={setCode}
-          backup={backup}
-          onBackup={backupWorks ? setBackup : undefined}
-          label={label}
-          invalid={problem?.withCode === true}
-          problemId={`${id}-problem`}
-        />
-      )}
-      <p
-        id={`${id}-problem`}
-        role="alert"
-        className="font-medium text-critical not-empty:mt-2"
-      >
-        {problem?.text}
-      </p>
-      <button
-        type="submit"
-        className={`${mainButton()} ${needsCode ? 'mt-4' : 'not-first:mt-2'}`}
-        aria-disabled={busy}
-      >
-        {mine ? 'One moment…' : action}
-      </button>
-    </form>
   )
 }

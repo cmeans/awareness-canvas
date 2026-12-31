@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 Chris Means
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { Agents } from './Agents.tsx'
 import {
   type ApprovalRequest,
+  asksForAgents,
   asksForCodes,
   getMe,
   getRequest,
@@ -71,6 +73,7 @@ function unlessMissing(error: unknown) {
 
 export function App() {
   const codes = asksForCodes(window.location.search)
+  const agents = !codes && asksForAgents(window.location.search)
   const [page, setPage] = useState<Page>({ at: 'loading' })
   const [retrying, setRetrying] = useState(false)
   const [, setSeen] = useState(0)
@@ -109,13 +112,13 @@ export function App() {
       // On the codes page the person may be back from their app too.
       if (
         page.at === 'failed' ||
-        (page.at === 'ready' && waiting === 0 && !codes)
+        (page.at === 'ready' && waiting === 0 && !codes && !agents)
       )
         void reload()
     }
     document.addEventListener('visibilitychange', back)
     return () => document.removeEventListener('visibilitychange', back)
-  }, [page.at, waiting, codes, reload])
+  }, [page.at, waiting, codes, agents, reload])
 
   const lockedUntil = page.at === 'ready' ? page.me.lockedUntil : null
   const changeMe = useCallback((changes: Partial<Me>) => {
@@ -183,7 +186,7 @@ export function App() {
   if (page.at !== 'ready') {
     const id = linkedId(window.location.search)
     const back = encodeURIComponent(
-      codes ? '/?codes' : id ? `/?request=${id}` : '/',
+      codes ? '/?codes' : agents ? '/?agents' : id ? `/?request=${id}` : '/',
     )
     return (
       <Frame>
@@ -221,6 +224,13 @@ export function App() {
           onSignedOut={() => signedOut(false)}
           onCheck={() => window.location.assign('/?codes')}
         />
+      </Frame>
+    )
+  }
+  if (agents) {
+    return (
+      <Frame me={me}>
+        <Agents me={me} onMe={changeMe} onSignedOut={() => signedOut(false)} />
       </Frame>
     )
   }
@@ -291,6 +301,13 @@ export function App() {
             Codes and backup codes
           </a>
         </p>
+        {me.agents && (
+          <p className="mt-3">
+            <a href="/?agents" className={link}>
+              Agents and their keys
+            </a>
+          </p>
+        )}
       </footer>
     </Frame>
   )

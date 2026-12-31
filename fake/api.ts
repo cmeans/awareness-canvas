@@ -14,7 +14,28 @@ type Fields = Record<string, unknown> & {
   state: string
 }
 
+type Key = {
+  id: string
+  state: string
+  created: string
+  expires: string
+  canceled: string | null
+  last_used: string | null
+}
+
+type Agent = {
+  id: string
+  name: string
+  kind: string
+  created: string
+  disabled: string | null
+  changes?: { added: number; changed: number; deleted: number }
+  keys: Key[]
+}
+
 type World = {
+  /** Null on a server from before agents and keys were on the site */
+  agents: Agent[] | null
   signedIn: boolean
   codesSetUp: boolean
   lockedUntil: string | null
@@ -79,6 +100,51 @@ const earlier = [
     state: 'expired',
     created: minutes(-3000),
     expires: minutes(-1560),
+  }),
+]
+
+let made = 0
+const key = (fields: Partial<Key> = {}): Key => ({
+  id: String(++made).padStart(12, '0'),
+  state: 'working',
+  created: minutes(-3 * 24 * 60),
+  expires: minutes(87 * 24 * 60),
+  canceled: null,
+  last_used: null,
+  ...fields,
+})
+
+const agent = (name: string, fields: Partial<Agent> = {}): Agent => ({
+  id: randomUUID(),
+  name,
+  kind: 'ai-agent',
+  created: minutes(-40 * 24 * 60),
+  disabled: null,
+  changes: { added: 0, changed: 0, deleted: 0 },
+  keys: [],
+  ...fields,
+})
+
+const someAgents = () => [
+  agent('dev-laptop', {
+    changes: { added: 12, changed: 3, deleted: 1 },
+    keys: [
+      key({ last_used: minutes(-10) }),
+      key({ created: minutes(-30 * 24 * 60), expires: minutes(24 * 60) }),
+      key({ state: 'canceled', canceled: minutes(-5000) }),
+      key({
+        state: 'expired',
+        created: minutes(-40 * 24 * 60),
+        expires: minutes(-10 * 24 * 60),
+        last_used: minutes(-11 * 24 * 60),
+      }),
+    ],
+  }),
+  agent('nightly-backup', { kind: 'script' }),
+  agent('old-website', {
+    kind: 'service',
+    disabled: minutes(-3000),
+    keys: [key({ last_used: minutes(-3100) })],
   }),
 ]
 
@@ -165,6 +231,23 @@ const scenarios: Record<
   ],
   lost: ['The answer gets lost on the way', () => ({ trouble: 'lost' })],
   down: ['Awareness can’t be reached at first', () => ({ silent: 2 })],
+  'no-agents': ['No agents yet', () => ({ agents: [] })],
+  'odd-agents': [
+    'Agents with odd names, and no word on what they changed',
+    () => ({
+      agents: [
+        agent('dev\u202Epotpal' + 'x'.repeat(200), {
+          kind: 'human',
+          changes: undefined,
+        }),
+        agent('<b>bold</b>', { kind: 'something-new', keys: [key()] }),
+      ],
+    }),
+  ],
+  'older-server': [
+    'The server doesn’t have the page for agents yet',
+    () => ({ agents: null }),
+  ],
 }
 
 const worlds = new Map<string, World>()
@@ -177,6 +260,7 @@ function newWorld(scenario: string): World {
     triesLeft: 5,
     settingUp: false,
     requests: [request(47), ...earlier],
+    agents: someAgents(),
     silent: 0,
     ...scenarios[scenario]?.[1](),
   }
@@ -199,7 +283,7 @@ class Refusal extends Error {
 
 async function answer(req: IncomingMessage, res: ServerResponse) {
   const url = new URL(req.url ?? '/', `http://${req.headers.host}`)
-  const key =
+  const cookie =
     // oxlint-disable-next-line no-restricted-properties -- a server reading its own cookie
     /(?:^|; )fake=([\w-]+)/.exec(req.headers.cookie ?? '')?.[1] ?? 'shared'
 
@@ -217,8 +301,8 @@ async function answer(req: IncomingMessage, res: ServerResponse) {
     )
   }
 
-  let world = worlds.get(key)
-  if (!world) worlds.set(key, (world = newWorld('one')))
+  let world = worlds.get(cookie)
+  if (!world) worlds.set(cookie, (world = newWorld('one')))
   const post = req.method === 'POST'
   if (post && req.headers.origin !== url.origin)
     return send(res, 403, 'Forbidden', 'text/plain')
@@ -245,8 +329,17 @@ async function answer(req: IncomingMessage, res: ServerResponse) {
     return send(res, 502, 'Bad Gateway', 'text/plain')
   }
 
-  const posts = /\/(approve|decline|setup|confirm|backup)$/.test(url.pathname)
+  const agentCall =
+    /^\/site\/(agents(\/[^/]+\/(keys|disable|enable))?|keys\/[^/]+\/cancel)$/.test(
+      url.pathname,
+    )
+  const posts =
+    /\/(approve|decline|setup|confirm|backup|keys|disable|enable|cancel)$/.test(
+      url.pathname,
+    ) ||
+    (post && url.pathname === '/site/agents')
   if (
+    !(agentCall && world.agents) &&
     !/^\/site\/(me|requests(\/[^/]+(\/(approve|decline))?)?|codes\/(setup|confirm|backup))$/.test(
       url.pathname,
     )
@@ -259,7 +352,9 @@ async function answer(req: IncomingMessage, res: ServerResponse) {
   try {
     const reply = await decide(world, url, req)
     if (reply === null) return send(res, 502, 'Bad Gateway', 'text/plain')
-    send(res, 200, JSON.stringify(reply), 'application/json')
+    const created =
+      post && /^\/site\/agents(\/[^/]+\/keys)?$/.test(url.pathname)
+    send(res, created ? 201 : 200, JSON.stringify(reply), 'application/json')
   } catch (error) {
     if (!(error instanceof Refusal)) throw error
     send(res, error.status, JSON.stringify(error.body), 'application/json')
@@ -275,8 +370,11 @@ async function decide(world: World, url: URL, req: IncomingMessage) {
       name: 'Chris',
       codes_set_up: world.codesSetUp,
       approvals_locked_until: world.lockedUntil,
+      ...(world.agents && { agents: true }),
     }
   }
+  if (world.agents && /^\/site\/(agents|keys)(\/|$)/.test(url.pathname))
+    return agents(world, world.agents, url.pathname, req)
   if (url.pathname.startsWith('/site/codes/')) {
     const { code } = JSON.parse(await read(req)) as { code?: string }
     return codes(world, url.pathname.slice('/site/codes/'.length), code)
@@ -325,6 +423,78 @@ async function decide(world: World, url: URL, req: IncomingMessage) {
   return world.trouble === 'lost' ? null : found
 }
 
+async function agents(
+  world: World,
+  all: Agent[],
+  path: string,
+  req: IncomingMessage,
+) {
+  const post = req.method === 'POST'
+  if (!post) return { entries: all, mcp_url: 'https://awareness.example/mcp' }
+  if (world.trouble === 'signed-out') {
+    world.signedIn = false
+    throw new Refusal(401, 'signed_out', 'You’re not signed in.')
+  }
+  if (world.trouble === 'unavailable')
+    throw new Refusal(503, 'unavailable', 'Can’t answer right now.')
+  const body = JSON.parse(await read(req)) as Record<string, unknown>
+  const code = String(body.code ?? '')
+  const reply = change()
+  return world.trouble === 'lost' ? null : reply
+
+  function change() {
+    const [, , kind, id, verb] = path.split('/')
+    if (id === undefined) {
+      const name = String(body.name)
+      if (!/^[a-z0-9][a-z0-9._-]{0,63}$/.test(name))
+        throw new Refusal(400, 'bad_name', 'That name can’t be used.')
+      if (all.some((one) => one.name === name))
+        throw new Refusal(409, 'name_taken', 'That name is taken.')
+      if (all.length >= 100)
+        throw new Refusal(409, 'too_many_agents', 'There are 100 already.')
+      const added = agent(name, { kind: String(body.kind) })
+      all.push(added)
+      all.sort((a, b) => (a.name < b.name ? -1 : 1))
+      return added
+    }
+    if (kind === 'keys') {
+      const found = all.flatMap(({ keys }) => keys).find((one) => one.id === id)
+      if (!found) throw new Refusal(404, 'not_found', 'There’s no such key.')
+      if (found.state === 'working')
+        Object.assign(found, { state: 'canceled', canceled: minutes(0) })
+      return found
+    }
+    const found = all.find((one) => one.id === id)
+    if (!found) throw new Refusal(404, 'not_found', 'There’s no such agent.')
+    if (verb === 'disable') {
+      found.disabled ??= minutes(0)
+      return found
+    }
+    if (verb === 'enable') {
+      if (found.disabled === null) return found
+      checkCode(world, code)
+      found.disabled = null
+      return found
+    }
+    // As if someone turned it off in another tab
+    if (world.trouble === 'elsewhere') found.disabled = minutes(0)
+    if (found.disabled !== null)
+      throw new Refusal(409, 'agent_off', 'Turn the agent on first.')
+    if (![30, 90, 365].includes(body.days as number))
+      throw new Refusal(400, 'bad_request', 'A key lasts 30, 90 or 365 days.')
+    checkCode(world, code)
+    const entry = key({
+      created: minutes(0),
+      expires: minutes((body.days as number) * 24 * 60),
+    })
+    found.keys.unshift(entry)
+    return {
+      key: `awareness_${randomUUID().replaceAll('-', '')}${randomUUID().replaceAll('-', '')}`,
+      entry,
+    }
+  }
+}
+
 function codes(world: World, step: string, code = '') {
   if (world.trouble === 'signed-out') {
     world.signedIn = false
@@ -358,11 +528,11 @@ function codes(world: World, step: string, code = '') {
     world.codesSetUp = true
   } else checkCode(world, code)
   if (world.trouble === 'lost') return null
-  const made = randomUUID().replaceAll('-', '').toUpperCase()
+  const random = randomUUID().replaceAll('-', '').toUpperCase()
   return {
     backup_codes: Array.from(
       { length: 10 },
-      (_, i) => `${made.slice(i, i + 4)}-${made.slice(i + 10, i + 14)}`,
+      (_, i) => `${random.slice(i, i + 4)}-${random.slice(i + 10, i + 14)}`,
     ),
   }
 }
