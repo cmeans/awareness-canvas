@@ -300,6 +300,24 @@ describe('pr-labels.yml', () => {
     expect(devDone([], [])).toEqual(['Awaiting CI'])
   })
 
+  test('Dev Active comes off while CI runs again: an older success doesn’t count', () => {
+    const runs = [
+      { head_sha: 'new', conclusion: null },
+      { head_sha: 'new', conclusion: 'success' },
+    ]
+    expect(devDone(['Awaiting CI'], runs)).toEqual(['Awaiting CI'])
+  })
+
+  test.each(['QA Active', 'Ready for QA Signoff', 'QA Approved'])(
+    'Dev Active comes off next to %s: nothing changes',
+    (label) => {
+      for (const conclusion of ['success', null]) {
+        const runs = [{ head_sha: 'new', conclusion }]
+        expect(devDone([label], runs)).toEqual([label])
+      }
+    },
+  )
+
   test.each([
     ['Ready for QA', ['Awaiting CI', 'CI Failed'], []],
     ['QA Active', ['Ready for QA'], []],
