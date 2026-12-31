@@ -531,14 +531,16 @@ test('coming back shows new requests, and keeps the answered one', async ({
 })
 
 test('coming back after midnight corrects the days', async ({ page }) => {
-  await page.clock.install({ time: new Date('2026-12-30T22:00:00') })
+  // From today, because the fake server's times are
+  const now = Date.now()
+  await page.clock.install({ time: now })
   await open(page, 'one')
   await expect(codeBox(page)).toBeVisible()
   const expires = page.getByRole('definition').last()
-  const before = await expires.textContent()
-  await page.clock.setSystemTime(new Date('2027-01-03T08:00:00'))
+  await expect(expires).toContainText('tomorrow at')
+  await page.clock.setSystemTime(now + 3 * 24 * 60 * 60 * 1000)
   await comeBack(page)
-  await expect(expires).not.toHaveText(before ?? '')
+  await expect(expires).not.toContainText('tomorrow')
 })
 
 test('earlier requests: tries again, without repeats, focus on the new ones', async ({
