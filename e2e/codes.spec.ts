@@ -137,7 +137,7 @@ test('a request leads to setting up codes, and approving works afterwards', asyn
   await finish(page)
   await expect(heading(page, 'Your codes are set up')).toBeFocused()
   await expect(listed(page)).toHaveCount(10)
-  await page.getByRole('link', { name: 'I’ve kept them' }).click()
+  await page.getByRole('link', { name: 'Done' }).click()
   await page.getByLabel('Code from your authenticator app').fill('123456')
   await button(page, 'Approve').click()
   await expect(heading(page, 'Approved Test request')).toBeFocused()
@@ -448,6 +448,51 @@ test('says that older backup codes stop working only if there may be some', asyn
   }
 })
 
+// A stand-in for the clipboard: not every browser lets a test read the real one.
+const clipboard = async (page: Page, works = true) => {
+  await page.addInitScript((allowed) => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async (text: string) => {
+          if (!allowed) throw new Error('refused')
+          document.documentElement.dataset.copied = text
+        },
+      },
+    })
+  }, works)
+  return () => page.evaluate(() => document.documentElement.dataset.copied)
+}
+
+test('the key and the backup codes can be copied', async ({ page }) => {
+  const copied = await clipboard(page)
+  await start(page)
+  await page.getByText('Type a key instead').click()
+  await button(page, 'Copy key').click()
+  await expect(page.getByText('Copied', { exact: true })).toBeVisible()
+  expect(await copied()).toMatch(/^[A-Z2-7]{16,}$/)
+
+  await finish(page)
+  await expect(listed(page)).toHaveCount(10)
+  await expect(page.getByText('Your codes are already set up.')).toBeVisible()
+  await button(page, 'Copy backup codes').press('Enter')
+  await expect(page.getByText('Copied', { exact: true })).toBeVisible()
+  const lines = (await copied())!.split('\n')
+  expect(lines[0]).toMatch(
+    /^Backup codes for approving in Awareness \(localhost:\d+\)$/,
+  )
+  expect(lines.slice(-10)).toEqual(await listed(page).allTextContents())
+  await expect(page.getByText('Copied', { exact: true })).toHaveCount(0)
+})
+
+test('says so when copying doesn’t work', async ({ page }) => {
+  await clipboard(page, false)
+  await start(page)
+  await finish(page)
+  await button(page, 'Copy backup codes').click()
+  await expect(page.getByText('Couldn’t copy.')).toBeVisible()
+  await expect(listed(page)).toHaveCount(10)
+})
+
 test('printing leaves only the codes and what they’re for', async ({
   page,
 }) => {
@@ -466,6 +511,7 @@ test('printing leaves only the codes and what they’re for', async ({
   ).toBeVisible()
   await expect(listed(page).first()).toBeVisible()
   await expect(button(page, 'Print')).toBeHidden()
+  await expect(button(page, 'Copy backup codes')).toBeHidden()
   await expect(heading(page, 'Your codes are set up')).toBeHidden()
   await expect(page.getByText('shown only this once')).toBeHidden()
   await expect(page.getByRole('banner')).toBeHidden()

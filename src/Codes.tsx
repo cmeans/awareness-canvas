@@ -19,6 +19,7 @@ import {
   setUpCodes,
 } from './api.ts'
 import { CodeField } from './CodeField.tsx'
+import { CopyButton } from './CopyButton.tsx'
 import { QrCode } from './QrCode.tsx'
 import { button, card, link, mainButton } from './styles.ts'
 import { when } from './when.ts'
@@ -101,7 +102,18 @@ export function Codes({ me, onMe, onSignedOut, onCheck }: Props) {
               <li key={code}>{code}</li>
             ))}
           </ul>
-          <p className="mt-3 text-sm">
+          <div className="-ml-3">
+            <CopyButton
+              name="Copy backup codes"
+              text={[
+                `Backup codes for approving in Awareness (${window.location.host})`,
+                'Each one works once, in place of a six-digit code from the authenticator app.',
+                '',
+                ...step.codes,
+              ].join('\n')}
+            />
+          </div>
+          <p className="mt-1 text-sm">
             For approving in Awareness ({window.location.host}), which keeps
             what AI agents remember for you. They work only together with
             signing in to the account.
@@ -112,6 +124,12 @@ export function Codes({ me, onMe, onSignedOut, onCheck }: Props) {
           you trust could find them if you can’t act yourself, and where your AI
           agents can’t read them.
         </p>
+        <p className="mt-2 print:hidden">
+          {step.newApp
+            ? 'Your codes are already set up. '
+            : 'These already work. '}
+          Once you’ve kept the backup codes, you can leave this page.
+        </p>
         <div className="mt-4 flex flex-wrap gap-3 print:hidden">
           <button
             type="button"
@@ -121,7 +139,7 @@ export function Codes({ me, onMe, onSignedOut, onCheck }: Props) {
             Print
           </button>
           <a href="/" className={`${mainButton()} inline-block`}>
-            I’ve kept them
+            Done
           </a>
         </div>
       </>
@@ -199,7 +217,8 @@ export function Codes({ me, onMe, onSignedOut, onCheck }: Props) {
                 Choose “time-based”, if your app asks, and type this key:
               </p>
               <p className="mt-1 font-mono text-lg wrap-anywhere">
-                {setup.secret.replace(/(.{4})(?=.)/g, '$1 ')}
+                {setup.secret.replace(/(.{4})(?=.)/g, '$1 ')}{' '}
+                <CopyButton name="Copy key" text={setup.secret} />
               </p>
             </details>
             <p className="mt-3">
