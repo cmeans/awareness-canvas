@@ -48,11 +48,6 @@ const states: Record<string, (page: Page) => Promise<void>> = {
     await open(page, 'several')
     await expect(heading(page, '3 things need your approval')).toBeVisible()
   },
-  'signing out': async (page) => {
-    await open(page, 'one')
-    await page.getByText('Sign out', { exact: true }).click()
-    await expect(button(page, 'Sign out of this site')).toBeVisible()
-  },
   'nothing waiting, earlier ones open': async (page) => {
     await open(page, 'nothing')
     await openEarlier(page)
@@ -352,12 +347,14 @@ for (const path of ['/', '/?codes']) {
     await page.goto(path)
     const top = page.getByRole('banner')
     await expect(top).toContainText('Signed in as “Chris”')
-    await expect(button(page, 'Sign out of this site')).toBeHidden()
-    await top.getByText('Sign out', { exact: true }).press('Enter')
-    await expect(top).toContainText('This signs you out of this site only.')
-    await button(page, 'Sign out of this site').click()
+    const signOut = top.getByRole('button', { name: 'Sign out' })
+    await expect(signOut).toHaveAccessibleDescription(
+      /signs you out of this site only/,
+    )
+    await signOut.press('Enter')
     await expect(heading(page, 'Welcome')).toBeVisible()
     await expect(page.getByText('Signed in as')).toHaveCount(0)
+    await expect(page.getByText('this site only')).toHaveCount(0)
   })
 }
 
@@ -375,6 +372,7 @@ test('a very long name fits, with nothing hidden', async ({ page }) => {
   await page.reload()
   const top = page.getByRole('banner')
   await expect(top).toContainText(`[U+202E] ${'long'.repeat(60)}”`)
+  await expect(top.getByRole('button', { name: 'Sign out' })).toBeInViewport()
   const { scrollWidth, clientWidth } = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
     clientWidth: document.documentElement.clientWidth,

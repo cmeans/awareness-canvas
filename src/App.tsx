@@ -16,7 +16,7 @@ import { Codes } from './Codes.tsx'
 import { Earlier } from './Earlier.tsx'
 import { Quote } from './Quote.tsx'
 import { RequestCard } from './RequestCard.tsx'
-import { button, card, link, mainButton } from './styles.ts'
+import { card, link, mainButton } from './styles.ts'
 import { when } from './when.ts'
 
 type Page =
@@ -314,7 +314,7 @@ const isWaiting = (request: ApprovalRequest) => request.state === 'waiting'
 function Frame({ me, children }: { me?: Me; children: ReactNode }) {
   return (
     <div className="mx-auto max-w-2xl px-4 py-6">
-      <header className="mb-8 print:hidden">
+      <header className="mb-8 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 print:hidden">
         <a href="/" className="inline-flex items-center gap-3">
           <picture>
             <source srcSet={markDark} media="(prefers-color-scheme: dark)" />
@@ -323,31 +323,32 @@ function Frame({ me, children }: { me?: Me; children: ReactNode }) {
           <span className="text-xl font-medium">Awareness Approvals</span>
         </a>
         {me && (
-          <div className="mt-4 text-sm text-quiet">
-            <p>
+          <div className="flex min-w-0 grow items-center justify-between gap-4 text-sm text-quiet sm:grow-0">
+            <p className="min-w-0">
               Signed in as <Quote text={me.name} />
             </p>
-            <details>
-              <summary className={`${link} w-fit py-1`}>Sign out</summary>
-              <form
-                method="post"
-                action="/site/signout"
-                className={`${card()} mt-2`}
+            <form method="post" action="/site/signout" className="shrink-0">
+              <button
+                type="submit"
+                className={`${link} min-h-11`}
+                aria-describedby="this-site-only"
               >
-                <p>
-                  This signs you out of this site only. On a shared computer,
-                  also sign out of the account you signed in with, or the next
-                  person may get straight back in.
-                </p>
-                <button type="submit" className={`${button} mt-3`}>
-                  Sign out of this site
-                </button>
-              </form>
-            </details>
+                Sign out
+              </button>
+            </form>
           </div>
         )}
       </header>
       <main>{children}</main>
+      {me && (
+        <footer className="mt-6 text-sm text-quiet print:hidden">
+          <p id="this-site-only">
+            “Sign out” signs you out of this site only. On a shared computer,
+            also sign out of the account you signed in with, or the next person
+            may get straight back in.
+          </p>
+        </footer>
+      )}
     </div>
   )
 }
