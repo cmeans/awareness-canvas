@@ -19,7 +19,7 @@ export type FormProps = {
   onSubmit: (code: string) => Promise<void>
   /** What to say when it's not known whether it happened, or what to do then */
   unsure?: string
-  onUnsure?: () => void
+  onUnsure?: () => void | Promise<void>
   /** More to fill in, above the code */
   children?: ReactNode
 }
@@ -66,14 +66,14 @@ export function CodeForm({
     try {
       await onSubmit(typed)
     } catch (error) {
-      explain(error)
+      await explain(error)
     }
     sendingRef.current = false
     onBusy(false)
     setMine(false)
   }
 
-  function explain(error: unknown) {
+  async function explain(error: unknown) {
     if (error instanceof NotOffered) {
       setProblem({
         text: 'This server can’t work with codes right now. Ask whoever runs it.',
@@ -83,7 +83,7 @@ export function CodeForm({
     if (!(error instanceof Refused) || error.code === 'unavailable') {
       if (!(error instanceof Refused || error instanceof NoAnswer))
         console.error(error)
-      if (onUnsure) onUnsure()
+      if (onUnsure) await onUnsure()
       else setProblem({ text: unsure })
       return
     }

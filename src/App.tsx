@@ -20,6 +20,7 @@ import { Quote } from './Quote.tsx'
 import { RequestCard } from './RequestCard.tsx'
 import { card, link, mainButton } from './styles.ts'
 import { when } from './when.ts'
+import { maybeNotYou } from './wrongCode.ts'
 
 type Page =
   | { at: 'loading' | 'signed-out' | 'failed' }
@@ -263,8 +264,7 @@ export function App() {
       {lockedUntil !== null && (
         <p role="alert" className={`${card(true)} mt-4`}>
           There were five wrong codes in a row, so approving is stopped until{' '}
-          {when(lockedUntil)}. If that wasn’t you, someone may be able to use
-          your account: tell whoever runs this server.
+          {when(lockedUntil)}. {maybeNotYou}
         </p>
       )}
       <div className="mt-5 grid gap-5">

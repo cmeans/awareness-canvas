@@ -46,10 +46,18 @@ const states: Record<string, (page: Page) => Promise<void>> = {
     await expect(agent(page, 'dev-laptop')).toBeVisible()
     for (const one of await page.locator('summary').all()) await one.click()
     await expect(page.getByText('Earlier keys (2)')).toBeVisible()
+    const laptop = agent(page, 'dev-laptop')
+    await expect(laptop.getByText(/: canceled /)).toHaveCount(1)
+    await expect(laptop.getByText(/: ended /)).toHaveCount(1)
+    // The newest use of any key, not the oldest
+    await expect(laptop).toContainText(/Last active (today|yesterday)/)
   },
   'no agents': async (page) => {
     await open(page, 'no-agents')
     await expect(page.getByText('You have no agents here yet.')).toBeVisible()
+    // The server doesn't know its address either.
+    await expect(page.getByText('Give them this address')).toHaveCount(0)
+    await expect(page.getByText('null')).toHaveCount(0)
   },
   'odd names': async (page) => {
     await open(page, 'odd-agents')
@@ -72,6 +80,9 @@ const states: Record<string, (page: Page) => Promise<void>> = {
     await open(page, 'locked')
     await expect(page.getByRole('alert').first()).toContainText(
       'You can still turn agents off and cancel keys',
+    )
+    await expect(page.getByRole('alert').first()).toContainText(
+      'If that wasn’t you',
     )
     await unfold(agent(page, 'dev-laptop'), 'Make a new key')
     await expect(
@@ -177,7 +188,7 @@ test('the key and the address can be copied', async ({ page }) => {
   await makeKey(page, 'dev-laptop')
   await press(page, 'Copy key')
   await expect(page.getByText('Copied', { exact: true })).toBeVisible()
-  expect(await copied()).toMatch(/^awareness_[0-9a-f]{64}$/)
+  expect(await copied()).toMatch(/^awareness_[0-9a-f]{12}_[0-9a-f]{72}$/)
 })
 
 test('leaving the page takes the new key off it', async ({ page }) => {
@@ -264,6 +275,10 @@ test('the sign-in ends while the page is open', async ({ page }) => {
   await open(page, 'signed-out-later')
   await makeKey(page, 'dev-laptop')
   await expect(heading(page, 'You’ve been signed out')).toBeFocused()
+  await expect(page.getByRole('link', { name: 'Sign in' })).toHaveAttribute(
+    'href',
+    '/site/signin?return=%2F%3Fagents',
+  )
   await page.getByRole('link', { name: 'Sign in' }).click()
   await expect(agent(page, 'dev-laptop')).toBeVisible()
 })
@@ -279,4 +294,141 @@ test('the list can’t be loaded at first', async ({ page }) => {
   fail = false
   await press(page, 'Try again')
   await expect(agent(page, 'dev-laptop')).toBeVisible()
+})
+
+/** Nothing comes back when the page asks for the list, from now on. */
+const loseList = (page: Page) =>
+  page.route('**/site/agents', (route) =>
+    route.request().method() === 'GET' ? route.abort() : route.fallback(),
+  )
+
+test('a new key is in the list even if the list can’t be loaded again', async ({
+  page,
+}) => {
+  await open(page)
+  await makeKey(page, 'nightly-backup')
+  await expect(page.getByText(/^awareness_/)).toBeVisible()
+  await loseList(page)
+  await press(page, 'Done')
+  const card = agent(page, 'nightly-backup')
+  await expect(card.getByRole('listitem')).toHaveCount(1)
+  await expect(card.getByText('No working keys.')).toHaveCount(0)
+})
+
+test('the answer about a new key gets lost, and the list too', async ({
+  page,
+}) => {
+  await open(page, 'lost')
+  await loseList(page)
+  await makeKey(page, 'nightly-backup')
+  await expect(agent(page, 'nightly-backup')).toContainText(
+    'Load this page again and look for it',
+  )
+  await add(page, 'dev-website')
+  await expect(page.getByText('Load this page again, and see')).toBeVisible()
+})
+
+test('the server can’t answer right now', async ({ page }) => {
+  await open(page, 'unavailable')
+  await makeKey(page, 'dev-laptop')
+  await expect(agent(page, 'dev-laptop')).toContainText(
+    'No clear answer came back.',
+  )
+})
+
+test('a slow list doesn’t undo a newer change', async ({ page }) => {
+  await open(page)
+  await makeKey(page, 'nightly-backup')
+  await expect(page.getByText(/^awareness_/)).toBeVisible()
+  let hold: () => void = () => {}
+  const held = new Promise<void>((resolve) => (hold = resolve))
+  let asked = 0
+  await page.route('**/site/agents', async (route) => {
+    asked += 1
+    if (asked > 1) return route.fallback()
+    // How things were before the change, delivered after it
+    const response = await route.fetch()
+    await held
+    await route.fulfill({ response })
+  })
+  await press(page, 'Done')
+  await expect.poll(() => asked).toBe(1)
+  const card = agent(page, 'dev-laptop')
+  await unfold(card, 'Turn off')
+  await press(card, 'Turn it off')
+  await expect(card).toContainText('none of its keys work')
+  const again = page.waitForResponse('**/site/agents')
+  hold()
+  await again
+  await expect.poll(() => asked).toBe(2)
+  await expect(card).toContainText('none of its keys work')
+})
+
+test('five wrong codes: the keyboard stays with the agent', async ({
+  page,
+}) => {
+  await open(page)
+  const card = agent(page, 'nightly-backup')
+  await unfold(card, 'Make a new key')
+  for (let i = 0; i < 5; i++) {
+    await card.getByLabel('Code from your authenticator app').fill('000000')
+    await press(card, 'Make the key')
+    await expect(card).toContainText(
+      i < 4 ? `${4 - i} ${i === 3 ? 'try' : 'tries'} left` : 'too many wrong',
+    )
+  }
+  await expect(heading(page, '“nightly-backup”')).toBeFocused()
+})
+
+test('a name that’s too long is refused, not cut', async ({ page }) => {
+  await open(page)
+  await add(page, 'a'.repeat(65))
+  await expect(page.getByText('at most 64 of them')).toBeVisible()
+  await expect(page.getByRole('region')).toHaveCount(3)
+})
+
+test('the 101st agent, and a key that’s gone', async ({ page }) => {
+  const refuse = (pattern: string, status: number, code: string) =>
+    page.route(pattern, (route) =>
+      route.request().method() === 'POST'
+        ? route.fulfill({ status, json: { error: { code, message: 'No.' } } })
+        : route.fallback(),
+    )
+  await open(page)
+  await refuse('**/site/agents', 409, 'too_many_agents')
+  await add(page, 'dev-website')
+  await expect(page.getByText('You have 100 agents')).toBeVisible()
+  await refuse('**/site/keys/*/cancel', 404, 'not_found')
+  const card = agent(page, 'dev-laptop')
+  await unfold(card, 'Cancel key')
+  await press(card, 'Cancel this key')
+  await expect(card.getByText('It isn’t there any more')).toBeVisible()
+})
+
+test('pressing twice makes one key', async ({ page }) => {
+  await open(page)
+  let asked = 0
+  await page.route('**/keys', async (route) => {
+    asked += 1
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    await route.fallback()
+  })
+  const card = agent(page, 'dev-laptop')
+  await unfold(card, 'Make a new key')
+  await card.getByLabel('Code from your authenticator app').fill('123456')
+  await card.getByRole('button', { name: 'Make the key' }).dblclick()
+  await expect(page.getByText(/^awareness_/)).toBeVisible()
+  expect(asked).toBe(1)
+})
+
+test('signed out before the list comes', async ({ page }) => {
+  await page.goto('/site/fake?scenario=one')
+  await page.route('**/site/agents', (route) =>
+    route.fulfill({
+      status: 401,
+      json: { error: { code: 'signed_out', message: 'No.' } },
+    }),
+  )
+  await page.goto('/?agents')
+  await expect(heading(page, 'You’ve been signed out')).toBeVisible()
 })

@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 Chris Means -->
 # Design: awareness-canvas
 
-> **Updated 2026-12-29.** The canvas now starts as an ordinary web site with one page, [approvals](page-one-approvals.md), that talks to Awareness directly with no AI in between. Next come expired entries and trash, your agents, then browse and export. The chat panel and AI-made widgets described below come after that. Where this document says everything goes through the AI, that now applies only to those widgets.
+> **Updated 2026-12-30.** The canvas now starts as an ordinary web site with one page, [approvals](page-one-approvals.md), that talks to Awareness directly with no AI in between. The second page is for your agents and their keys. Next come expired entries and trash, then browse and export. The chat panel and AI-made widgets described below come after that. Where this document says everything goes through the AI, that now applies only to those widgets.
 
 ## Vision
 

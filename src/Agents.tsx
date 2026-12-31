@@ -27,6 +27,7 @@ import { CopyButton } from './CopyButton.tsx'
 import { Quote } from './Quote.tsx'
 import { button, card, link, mainButton } from './styles.ts'
 import { when } from './when.ts'
+import { maybeNotYou } from './wrongCode.ts'
 
 const kinds: Record<string, string> = {
   'ai-agent': 'AI agent',
@@ -66,13 +67,24 @@ export function Agents({ me, onMe, onSignedOut }: Props) {
   const [busy, setBusy] = useState(false)
   const title = useRef<HTMLHeadingElement>(null)
 
+  // Goes up whenever the list changes here or is asked for again
+  const changes = useRef(0)
+  /** Whether it worked. If not, what's already on the page stays. */
   const load = useCallback(async () => {
+    changes.current += 1
     try {
-      setList(await getAgents())
+      for (;;) {
+        const before = changes.current
+        const next = await getAgents()
+        // Something changed meanwhile, and this reply may be from before that.
+        if (before !== changes.current) continue
+        setList(next)
+        return true
+      }
     } catch (error) {
       if (error instanceof Refused && error.code === 'signed_out') onSignedOut()
-      // What's already on the page is more use than nothing.
       else setList((now) => (typeof now === 'string' ? 'failed' : now))
+      return false
     }
   }, [onSignedOut])
   const loadRef = useRef(load)
@@ -161,17 +173,16 @@ export function Agents({ me, onMe, onSignedOut }: Props) {
   }
 
   const shared = { sendingRef, busy, onBusy: setBusy, onSignedOut }
-  const change = (id: string, text: string, to: (agent: Agent) => Agent) => {
+  const changeAgents = (to: (agents: Agent[]) => Agent[]) => {
+    changes.current += 1
     setList((now) =>
-      typeof now === 'string'
-        ? now
-        : {
-            ...now,
-            agents: now.agents.map((one) => (one.id === id ? to(one) : one)),
-          },
+      typeof now === 'string' ? now : { ...now, agents: to(now.agents) },
     )
-    setNews({ id, text })
   }
+  const changeAgent = (id: string, to: (agent: Agent) => Agent) =>
+    changeAgents((agents) =>
+      agents.map((one) => (one.id === id ? to(one) : one)),
+    )
 
   return (
     <>
@@ -193,7 +204,8 @@ export function Agents({ me, onMe, onSignedOut }: Props) {
       {me.lockedUntil !== null && (
         <p role="alert" className={`${card(true)} mt-4`}>
           There were five wrong codes in a row, so codes don’t work until{' '}
-          {when(me.lockedUntil)}. You can still turn agents off and cancel keys.
+          {when(me.lockedUntil)}. {maybeNotYou} You can still turn agents off
+          and cancel keys.
         </p>
       )}
       {list === 'loading' && <output className="mt-5 block">Loading…</output>}
@@ -226,12 +238,15 @@ export function Agents({ me, onMe, onSignedOut }: Props) {
                 onMe={onMe}
                 shared={shared}
                 news={news?.id === agent.id ? news : null}
-                onChange={(text, to) => change(agent.id, text, to)}
-                onReload={(text) => {
-                  setNews({ id: agent.id, text })
-                  void load()
-                }}
+                onNews={(text) => setNews({ id: agent.id, text })}
+                onChange={(to) => changeAgent(agent.id, to)}
+                onReload={load}
                 onMade={(key, entry) => {
+                  // In the list right away, so it can be canceled whatever happens next
+                  changeAgent(agent.id, (now) => ({
+                    ...now,
+                    keys: [entry, ...now.keys],
+                  }))
                   setNews(null)
                   setMade({ agent: agent.name, key, entry })
                 }}
@@ -241,15 +256,10 @@ export function Agents({ me, onMe, onSignedOut }: Props) {
           <AddAgent
             shared={shared}
             onAdded={(agent) => {
-              setList((now) =>
-                typeof now === 'string'
-                  ? now
-                  : {
-                      ...now,
-                      agents: [...now.agents, agent].toSorted((a, b) =>
-                        a.name < b.name ? -1 : 1,
-                      ),
-                    },
+              changeAgents((agents) =>
+                [...agents, agent].toSorted((a, b) =>
+                  a.name < b.name ? -1 : 1,
+                ),
               )
               setNews({ id: agent.id, text: 'Added. Now make a key for it.' })
             }}
@@ -286,9 +296,10 @@ type CardProps = {
   onMe: (changes: Partial<Me>) => void
   shared: Shared
   news: { text: string } | null
-  onChange: (text: string, to: (agent: Agent) => Agent) => void
-  /** Say this, and see how things are now */
-  onReload: (text: string) => void
+  onNews: (text: string) => void
+  onChange: (to: (agent: Agent) => Agent) => void
+  /** See how things are now, and say whether that worked */
+  onReload: () => Promise<boolean>
   onMade: (key: string, entry: Key) => void
 }
 
@@ -298,6 +309,7 @@ function AgentCard({
   onMe,
   shared,
   news,
+  onNews,
   onChange,
   onReload,
   onMade,
@@ -309,6 +321,16 @@ function AgentCard({
     // The button that was pressed is gone, or the agent is new.
     if (news) title.current?.focus()
   }, [news])
+
+  const codeForm = {
+    ...shared,
+    backupWorks: true,
+    onMe: (changes: Partial<Me>) => {
+      onMe(changes)
+      // The form goes away, so this takes the focus.
+      if (changes.lockedUntil) onNews('There were too many wrong codes.')
+    },
+  }
 
   const off = agent.disabled !== null
   const works = (key: Key) => key.state === 'working'
@@ -381,12 +403,13 @@ function AgentCard({
                 destructive
                 onRun={async () => {
                   const after = await cancelKey(key.id)
-                  onChange('The key is canceled.', (now) => ({
+                  onChange((now) => ({
                     ...now,
                     keys: now.keys.map((one) =>
                       one.id === after.id ? after : one,
                     ),
                   }))
+                  onNews('The key is canceled.')
                 }}
               />
             </details>
@@ -422,13 +445,12 @@ function AgentCard({
                   ended.
                 </p>
                 <CodeForm
-                  {...shared}
-                  onMe={onMe}
+                  {...codeForm}
                   action="Turn it on"
-                  backupWorks
                   onSubmit={async (code) => {
                     const after = await turnOn(agent.id, code)
-                    onChange('It’s on.', () => after)
+                    onChange(() => after)
+                    onNews('It’s on.')
                   }}
                   unsure="No clear answer came back. Try again with a new code."
                 />
@@ -441,10 +463,8 @@ function AgentCard({
               <summary className={`${link} py-1`}>Make a new key</summary>
               {withCode(
                 <CodeForm
-                  {...shared}
-                  onMe={onMe}
+                  {...codeForm}
                   action="Make the key"
-                  backupWorks
                   onSubmit={async (code) => {
                     try {
                       const { key, entry } = await makeKey(agent.id, days, code)
@@ -452,14 +472,17 @@ function AgentCard({
                     } catch (error) {
                       if (!(error instanceof Refused)) throw error
                       if (error.code !== 'agent_off') throw error
-                      onReload(
+                      await onReload()
+                      onNews(
                         'It was turned off meanwhile, so no key was made. Turn it on first.',
                       )
                     }
                   }}
-                  onUnsure={() =>
-                    onReload(
-                      'No clear answer came back. If there’s a new key below, nobody has seen it: cancel it, then make another.',
+                  onUnsure={async () =>
+                    onNews(
+                      (await onReload())
+                        ? 'No clear answer came back. If there’s a new key below, nobody has seen it: cancel it, then make another.'
+                        : 'No clear answer came back, and there may be a new key that nobody has seen. Load this page again and look for it before you make another.',
                     )
                   }
                 >
@@ -493,7 +516,8 @@ function AgentCard({
                 action="Turn it off"
                 onRun={async () => {
                   const after = await turnOff(agent.id)
-                  onChange('It’s off.', () => after)
+                  onChange(() => after)
+                  onNews('It’s off.')
                 }}
               />
             </details>
@@ -551,7 +575,8 @@ function Action({
             shared,
             setProblem,
             onRun,
-            'No clear answer came back. Try again: doing it twice does no harm.',
+            async () =>
+              'No clear answer came back. Try again: doing it twice does no harm.',
           )
         }
       >
@@ -568,7 +593,7 @@ function AddAgent({
 }: {
   shared: Shared
   onAdded: (agent: Agent) => void
-  onReload: () => Promise<void>
+  onReload: () => Promise<boolean>
 }) {
   const id = useId()
   const [name, setName] = useState('')
@@ -596,16 +621,14 @@ function AddAgent({
               if (text) input.current?.focus()
             },
             async () => {
-              try {
-                const agent = await addAgent(typed, kind)
-                setName('')
-                onAdded(agent)
-              } catch (error) {
-                if (isUnsure(error)) await onReload()
-                throw error
-              }
+              const agent = await addAgent(typed, kind)
+              setName('')
+              onAdded(agent)
             },
-            'No clear answer came back. See if it’s in the list before you try again.',
+            async () =>
+              (await onReload())
+                ? 'No clear answer came back. See if it’s in the list before you try again.'
+                : 'No clear answer came back. Load this page again, and see if it’s in the list.',
           )
         }}
       >
@@ -625,7 +648,6 @@ function AddAgent({
           autoCapitalize="off"
           autoCorrect="off"
           spellCheck={false}
-          maxLength={64}
           aria-invalid={problem !== ''}
           aria-describedby={`${id}-hint ${id}-problem`}
           className={`${field} font-mono`}
@@ -667,7 +689,7 @@ const isUnsure = (error: unknown) =>
 
 const words: Record<string, string> = {
   bad_name:
-    'That name can’t be used. It needs lowercase letters, digits, dots, hyphens or underscores, and starts with a letter or digit.',
+    'That name can’t be used. It needs lowercase letters, digits, dots, hyphens or underscores, at most 64 of them, and starts with a letter or digit.',
   name_taken: 'There’s already an agent with that name.',
   too_many_agents:
     'You have 100 agents, and that’s the most there can be. Use one you no longer need.',
@@ -679,7 +701,8 @@ async function send(
   { sendingRef, onBusy, onSignedOut }: Shared,
   onProblem: (text: string) => void,
   run: () => Promise<void>,
-  unsure: string,
+  /** What to say when it may or may not have happened */
+  unsure: () => Promise<string>,
 ) {
   if (sendingRef.current) return
   sendingRef.current = true
@@ -692,7 +715,7 @@ async function send(
     else if (isUnsure(error)) {
       if (!(error instanceof Refused || error instanceof NoAnswer))
         console.error(error)
-      onProblem(unsure)
+      onProblem(await unsure())
     } else if (error instanceof Refused)
       onProblem(words[error.code] ?? error.message)
   }

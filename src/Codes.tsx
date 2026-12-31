@@ -13,6 +13,7 @@ import { CopyButton } from './CopyButton.tsx'
 import { QrCode } from './QrCode.tsx'
 import { button, card, link, mainButton } from './styles.ts'
 import { when } from './when.ts'
+import { maybeNotYou } from './wrongCode.ts'
 
 type Step =
   | { at: 'start' }
@@ -315,7 +316,7 @@ export function Codes({ me, onMe, onSignedOut, onCheck }: Props) {
       {me.lockedUntil !== null && (
         <p role="alert" className={`${card(true)} mt-4`}>
           There were five wrong codes in a row, so codes don’t work until{' '}
-          {when(me.lockedUntil)}.
+          {when(me.lockedUntil)}. {maybeNotYou}
         </p>
       )}
       {me.lockedUntil === null && (

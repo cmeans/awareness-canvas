@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 Chris Means -->
 # The site's API
 
-**Status: version 1**, agreed between the two projects' Dev sessions on 2026-12-30. The server side is being built, starting with signing in. [mcp-awareness](https://github.com/cmeans/mcp-awareness) implements it and this page uses it, so a change needs both sides to agree. [page-one-approvals.md](page-one-approvals.md) is the plan, and wins if the two differ.
+**Status: version 1**, agreed between the two projects' Dev sessions on 2026-12-30. The calls for agents and their keys were added the same day. [mcp-awareness](https://github.com/cmeans/mcp-awareness) implements it and this page uses it, so a change needs both sides to agree. [page-one-approvals.md](page-one-approvals.md) is the plan for approvals, and wins if the two differ.
 
 Only a browser sign-in made on the site counts here. The server refuses agents' keys and tokens on every address below.
 
@@ -22,7 +22,7 @@ Only a browser sign-in made on the site counts here. The server refuses agents' 
 { "name": "Chris", "codes_set_up": true, "approvals_locked_until": null, "agents": true }
 ```
 
-Until the server has codes, it sends only `name`: a missing `codes_set_up` means false, and a missing `approvals_locked_until` means null.
+A server without a key for codes leaves `codes_set_up` and `approvals_locked_until` out: a missing `codes_set_up` means false, and a missing `approvals_locked_until` means null.
 
 `approvals_locked_until` is a time while codes are stopped after five wrong ones in a row, and otherwise null. Everything that takes a code shares that count.
 

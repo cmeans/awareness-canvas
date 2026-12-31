@@ -4,7 +4,7 @@
 // It follows docs/site-api.md and is never part of the build. Open /site/fake to choose
 // what the page finds. Each choice starts over, for that browser only.
 
-import { randomUUID } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Connect, Plugin } from 'vite'
 
@@ -36,6 +36,8 @@ type Agent = {
 type World = {
   /** Null on a server from before agents and keys were on the site */
   agents: Agent[] | null
+  /** What agents connect to, or null if the server doesn't know */
+  address: string | null
   signedIn: boolean
   codesSetUp: boolean
   lockedUntil: string | null
@@ -231,7 +233,10 @@ const scenarios: Record<
   ],
   lost: ['The answer gets lost on the way', () => ({ trouble: 'lost' })],
   down: ['Awareness can’t be reached at first', () => ({ silent: 2 })],
-  'no-agents': ['No agents yet', () => ({ agents: [] })],
+  'no-agents': [
+    'No agents yet, and the server doesn’t know its address for them',
+    () => ({ agents: [], address: null }),
+  ],
   'odd-agents': [
     'Agents with odd names, and no word on what they changed',
     () => ({
@@ -261,6 +266,7 @@ function newWorld(scenario: string): World {
     settingUp: false,
     requests: [request(47), ...earlier],
     agents: someAgents(),
+    address: 'https://awareness.example/mcp',
     silent: 0,
     ...scenarios[scenario]?.[1](),
   }
@@ -430,7 +436,7 @@ async function agents(
   req: IncomingMessage,
 ) {
   const post = req.method === 'POST'
-  if (!post) return { entries: all, mcp_url: 'https://awareness.example/mcp' }
+  if (!post) return { entries: all, mcp_url: world.address }
   if (world.trouble === 'signed-out') {
     world.signedIn = false
     throw new Refusal(401, 'signed_out', 'You’re not signed in.')
@@ -452,6 +458,8 @@ async function agents(
         throw new Refusal(409, 'name_taken', 'That name is taken.')
       if (all.length >= 100)
         throw new Refusal(409, 'too_many_agents', 'There are 100 already.')
+      if (!['ai-agent', 'script', 'service'].includes(String(body.kind)))
+        throw new Refusal(400, 'bad_request', 'There’s no such kind.')
       const added = agent(name, { kind: String(body.kind) })
       all.push(added)
       all.sort((a, b) => (a.name < b.name ? -1 : 1))
@@ -489,7 +497,7 @@ async function agents(
     })
     found.keys.unshift(entry)
     return {
-      key: `awareness_${randomUUID().replaceAll('-', '')}${randomUUID().replaceAll('-', '')}`,
+      key: `awareness_${entry.id}_${randomBytes(36).toString('hex')}`,
       entry,
     }
   }
