@@ -49,7 +49,7 @@ export function CodeField({
         maxLength={64}
         aria-invalid={invalid}
         aria-describedby={`${id}-hint ${problemId}`}
-        className="mt-1 block w-full max-w-60 rounded-md border border-quiet bg-page px-3 py-2 font-mono text-lg"
+        className="mt-1 block w-full max-w-60 rounded-xl border border-quiet bg-page px-3 py-2 font-mono text-lg"
       />
       {onBackup && (
         <button

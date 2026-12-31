@@ -227,8 +227,9 @@ export function Codes({ me, onMe, onSignedOut, onCheck }: Props) {
       <>
         {heading('Set up codes')}
         <p className="mt-2">
-          A code shows that it’s you approving, and not an AI agent. You need an
-          authenticator app, or a password app that makes six-digit codes.
+          You do this once, and then you can approve. A code shows that it’s you
+          approving, and not an AI agent. You need an authenticator app, or a
+          password app that makes six-digit codes.
         </p>
         <p className="mt-2">
           An app on your phone is best. An agent that can read the app, or an
@@ -251,7 +252,11 @@ export function Codes({ me, onMe, onSignedOut, onCheck }: Props) {
   return (
     <>
       {heading('Your codes')}
-      <p className="mt-2">Codes from an authenticator app are set up.</p>
+      <p className="mt-2">
+        {me.lockedUntil === null
+          ? 'You’re all set: you approve with codes from your authenticator app.'
+          : 'Codes from an authenticator app are set up.'}
+      </p>
       {me.lockedUntil !== null && (
         <p role="alert" className={`${card(true)} mt-4`}>
           There were five wrong codes in a row, so codes don’t work until{' '}

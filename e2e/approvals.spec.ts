@@ -24,6 +24,10 @@ async function approve(page: Page, code = '123456') {
   await button(page, 'Approve').click()
 }
 
+// The page has other lists too.
+const earlierItems = (page: Page) =>
+  page.getByRole('group').getByRole('listitem')
+
 async function openEarlier(page: Page) {
   await page.getByText('Earlier requests').click()
 }
@@ -63,7 +67,7 @@ const states: Record<string, (page: Page) => Promise<void>> = {
   },
   'signed out': async (page) => {
     await open(page, 'signed-out')
-    await expect(heading(page, 'Sign in')).toBeVisible()
+    await expect(heading(page, 'Welcome')).toBeVisible()
   },
   'signed out while answering': async (page) => {
     await open(page, 'signed-out-later')
@@ -126,6 +130,24 @@ for (const [name, reach] of Object.entries(states)) {
     expect(scrollWidth).toBeLessThanOrEqual(clientWidth)
   })
 }
+
+test('says where you are, and what’s expected of you', async ({ page }) => {
+  await open(page, 'one')
+  await expect(page).toHaveTitle('Awareness Approvals')
+  await expect(page.getByRole('banner')).toHaveText('Awareness Approvals')
+  const nothingYet = 'without you. Nothing happens unless you approve.'
+  await expect(page.getByText(`can’t do this ${nothingYet}`)).toBeVisible()
+  await expect(page.getByText('all caught up')).toHaveCount(0)
+  await approve(page)
+  await expect(page.getByText('You’re all caught up.')).toBeVisible()
+  await expect(page.getByText(nothingYet)).toHaveCount(0)
+  await open(page, 'several')
+  await expect(page.getByText(`can’t do these ${nothingYet}`)).toBeVisible()
+  // Not next to "the request in your link isn't here"
+  await open(page, 'nothing', id(999))
+  await expect(page.getByText('isn’t here')).toBeVisible()
+  await expect(page.getByText('all caught up')).toHaveCount(0)
+})
 
 test('approves with a code, by keyboard alone', async ({ page }) => {
   await open(page, 'one')
@@ -311,13 +333,13 @@ test('never sends a made-up link through sign-in', async ({ page }) => {
 test('signs out', async ({ page }) => {
   await open(page, 'one')
   await button(page, 'Sign out').click()
-  await expect(heading(page, 'Sign in')).toBeVisible()
+  await expect(heading(page, 'Welcome')).toBeVisible()
 })
 
 test('shows earlier requests ten at a time', async ({ page }) => {
   await open(page, 'many')
   await openEarlier(page)
-  const items = page.getByRole('listitem')
+  const items = earlierItems(page)
   await expect(items).toHaveCount(10)
   await button(page, 'Show more').click()
   await expect(items).toHaveCount(20)
@@ -520,7 +542,7 @@ test('earlier requests: tries again, without repeats, focus on the new ones', as
   await expect(page.getByText('These couldn’t be loaded.')).toBeVisible()
   await page.unroute(list)
   await button(page, 'Try again').click()
-  const items = page.getByRole('listitem')
+  const items = earlierItems(page)
   await expect(items).toHaveCount(10)
   // As if one more had been answered meanwhile
   await page.route(list, (route) =>
@@ -548,7 +570,7 @@ test('earlier requests: a slow first load doesn’t undo a later one', async ({
   await openEarlier(page)
   await openEarlier(page)
   await openEarlier(page)
-  const items = page.getByRole('listitem')
+  const items = earlierItems(page)
   await expect(items).toHaveCount(10)
   await button(page, 'Show more').click()
   await expect(items).toHaveCount(20)
@@ -569,7 +591,7 @@ test('a long word in a request doesn’t widen the page', async ({ page }) => {
   })
   await page.reload()
   await openEarlier(page)
-  await expect(page.getByRole('listitem')).toHaveCount(1)
+  await expect(earlierItems(page)).toHaveCount(1)
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(320)

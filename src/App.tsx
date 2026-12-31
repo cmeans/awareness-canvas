@@ -185,11 +185,11 @@ export function App() {
       <Frame>
         <div className={card()}>
           <h1 ref={title} tabIndex={-1} className="text-2xl font-semibold">
-            {page.at === 'signed-out' ? 'Sign in' : 'You’ve been signed out'}
+            {page.at === 'signed-out' ? 'Welcome' : 'You’ve been signed out'}
           </h1>
           <p className="mt-2">
             {page.at === 'signed-out'
-              ? 'This is where you approve things your AI agents can’t do without you.'
+              ? 'Some things your AI agents can’t do without a yes from you. Sign in to see what’s waiting.'
               : page.at === 'signed-out-later' && page.answering
                 ? 'Your last answer didn’t go through. Sign in again to give it.'
                 : 'Sign in again to go on.'}
@@ -229,6 +229,18 @@ export function App() {
             ? '1 thing needs your approval'
             : `${waiting}${hasMore ? ' or more' : ''} things need your approval`}
       </h1>
+      {waiting > 0 && (
+        <p className="mt-2">
+          Your AI agents can’t do {waiting === 1 ? 'this' : 'these'} without
+          you. Nothing happens unless you approve.
+        </p>
+      )}
+      {waiting === 0 && !missing && (
+        <p className="mt-2">
+          You’re all caught up. When an agent needs a yes from you, you’ll find
+          it here.
+        </p>
+      )}
       {missing && (
         <p className="mt-2">
           The request in your link isn’t here. It may belong to another account.
@@ -255,14 +267,23 @@ export function App() {
         ))}
       </div>
       <Earlier onSignedOut={() => signedOut(false)} />
-      <footer className="mt-10 border-t border-line pt-5 text-sm text-quiet">
-        <p>
-          Did a message bring you here? The request number in it should match
-          the one on this page. You can always open this page yourself instead
-          of using a link. Before you type a code, check that the address in
-          your browser is the one you know.
-        </p>
-        <p className="mt-5">
+      <footer className="mt-10 border-t border-line pt-6 text-sm text-quiet">
+        <h2 className="text-base font-semibold text-text">Staying safe</h2>
+        <ul className="mt-2 list-disc space-y-1 pl-5">
+          <li>
+            Did a message bring you here? Its request number should match the
+            one on this page.
+          </li>
+          <li>
+            Before you type a code, check that the address in your browser is
+            the one you know.
+          </li>
+          <li>
+            You never need a link: you can always open this page yourself.
+          </li>
+        </ul>
+        <h2 className="mt-6 text-base font-semibold text-text">Your account</h2>
+        <p className="mt-2">
           Signed in as <Quote text={me.name} />.
         </p>
         <p className="mt-3">
@@ -270,7 +291,7 @@ export function App() {
             Codes and backup codes
           </a>
         </p>
-        <form method="post" action="/site/signout" className="mt-3">
+        <form method="post" action="/site/signout" className="mt-4">
           <button type="submit" className={button}>
             Sign out
           </button>
@@ -308,7 +329,7 @@ function Frame({ children }: { children: ReactNode }) {
             <source srcSet={markDark} media="(prefers-color-scheme: dark)" />
             <img src={markLight} alt="" className="w-16" />
           </picture>
-          <span className="text-xl font-medium">Awareness</span>
+          <span className="text-xl font-medium">Awareness Approvals</span>
         </a>
       </header>
       <main>{children}</main>

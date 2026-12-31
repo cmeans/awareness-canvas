@@ -252,12 +252,12 @@ export function RequestCard({
           )}
           {!me.codesSetUp && (
             <p>
-              To approve this, you need codes from an authenticator app, and
-              they aren’t set up yet.{' '}
+              One thing first: you approve with codes from an authenticator app,
+              and they aren’t set up yet.{' '}
               <a href="/?codes" className={link}>
                 Set up codes
               </a>
-              . You can still decline.
+              . You can decline without them.
             </p>
           )}
           {me.codesSetUp && locked && (
