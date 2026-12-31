@@ -153,9 +153,11 @@ export function Agents({ me, onMe, onSignedOut }: Props) {
           Put it in the settings of the agent, where it asks for a key or token.
           It works until {when(made.entry.expires)}.
         </p>
-        {address !== null && plainAddress.test(address) && (
-          <ForClaudeCode agent={made.agent} address={address} />
-        )}
+        {address !== null &&
+          plainAddress.test(address) &&
+          plainName.test(made.agent) && (
+            <ForClaudeCode agent={made.agent} address={address} />
+          )}
         <p className="mt-2">
           Anyone who has the key can use your Awareness as this agent, so don’t
           paste it into a chat. If someone else may have seen it, cancel it here
@@ -277,8 +279,9 @@ export function Agents({ me, onMe, onSignedOut }: Props) {
   )
 }
 
-// Goes into commands as it is, so nothing a shell could read as more than an address
+// These go into commands as they are, so nothing a shell could read as more than that
 const plainAddress = /^https?:\/\/[\w.:/-]+$/
+const plainName = /^[a-z0-9][a-z0-9._-]{0,63}$/
 const guide =
   'https://github.com/cmeans/mcp-awareness/blob/main/docs/auth-setup.md#mcp-awareness-key'
 
@@ -308,12 +311,13 @@ function ForClaudeCode({ agent, address }: { agent: string; address: string }) {
         >
           how to install it (opens a new tab)
         </a>
-        . On Windows, or if several agents start in the same folder, follow that
-        guide for the second command too.
+        . On Windows, or if several agents start in the same folder or repo (its
+        worktrees too), follow that guide in place of step 2.
       </p>
       <ol className="mt-2 grid list-decimal gap-3 pl-5">
         <li>
-          Save the key. Paste it when you’re asked; it won’t show.
+          Run this. When it asks for the key, copy the key above and paste it;
+          it won’t show.
           <Command name="Copy the command that saves the key" text={save} />
         </li>
         <li>
@@ -322,6 +326,13 @@ function ForClaudeCode({ agent, address }: { agent: string; address: string }) {
           <Command
             name="Copy the command that connects Claude Code"
             text={connect}
+          />
+          If it says that awareness already exists, that folder still connects
+          the old way, or as another agent. If it shouldn’t, remove that first,
+          then run the command above again:
+          <Command
+            name="Copy the command that removes the old connection"
+            text="claude mcp remove awareness -s local"
           />
         </li>
       </ol>

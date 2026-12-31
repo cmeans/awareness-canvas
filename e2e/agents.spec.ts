@@ -450,6 +450,7 @@ test('a new key says how to put it into Claude Code', async ({ page }) => {
   expect(commands).toEqual([
     'mcp-awareness-key save --agent dev-laptop --server https://awareness.example/mcp',
     `claude mcp add-json awareness '{"type":"http","url":"https://awareness.example/mcp","headersHelper":"mcp-awareness-key headers --agent dev-laptop"}'`,
+    'claude mcp remove awareness -s local',
   ])
   // The key itself would stay in the terminal's history.
   expect(commands.join()).not.toContain('awareness_')
@@ -459,15 +460,24 @@ test('a new key says how to put it into Claude Code', async ({ page }) => {
   )
 })
 
-for (const address of [null, "https://a.example/mcp'; x '"])
-  test(`no commands with the address ${address}`, async ({ page }) => {
+for (const [what, change] of [
+  ['no address', { mcp_url: null }],
+  ['an odd address', { mcp_url: "https://a.example/mcp'; x '" }],
+  ['an odd name', { name: "x'; y '\u202e" }],
+] as const)
+  test(`no commands with ${what}`, async ({ page }) => {
     await page.route('**/site/agents', async (route) => {
       const response = await route.fetch()
-      const json = { ...(await response.json()), mcp_url: address }
+      const json = await response.json()
+      if ('name' in change) json.entries[0].name = change.name
+      else json.mcp_url = change.mcp_url
       await route.fulfill({ response, json })
     })
     await open(page)
-    await makeKey(page, 'dev-laptop')
+    const card = page.getByRole('region').first()
+    await unfold(card, 'Make a new key')
+    await card.getByLabel('Code from your authenticator app').fill('123456')
+    await press(card, 'Make the key')
     await expect(page.getByText(/^awareness_/)).toBeVisible()
     await expect(page.locator('code')).toHaveCount(0)
   })
