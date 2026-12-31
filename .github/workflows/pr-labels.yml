@@ -23,7 +23,6 @@ on:
 
 permissions:
   pull-requests: write
-  checks: read
 
 jobs:
   # When a PR is opened or new commits are pushed, reset to Awaiting CI.
@@ -146,6 +145,9 @@ jobs:
       github.event.action == 'unlabeled'
       && github.event.label.name == 'Dev Active'
     runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+      actions: read # the newest CI run, below
     steps:
       - name: Transition after Dev Active removed
         env:

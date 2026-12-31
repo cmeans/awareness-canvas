@@ -476,11 +476,12 @@ test('each job has the permissions we chose, and no others', () => {
     all: ['statuses: write', 'pull-requests: read'],
   })
   expect(permissions('pr-labels.yml')).toEqual({
-    all: ['pull-requests: write', 'checks: read'],
+    all: ['pull-requests: write'],
     'on-push': ['pull-requests: write', 'contents: read', 'statuses: write'],
+    'on-unlabel': ['pull-requests: write', 'actions: read'],
   })
   expect(permissions('pr-labels-ci.yml')).toEqual({
-    all: ['pull-requests: write', 'checks: read'],
+    all: ['pull-requests: write'],
   })
   expect(permissions('release.yml')).toEqual({
     all: ['contents: read'],
