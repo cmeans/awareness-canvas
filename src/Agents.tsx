@@ -1,0 +1,726 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 Chris Means
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from 'react'
+import { flushSync } from 'react-dom'
+import {
+  addAgent,
+  type Agent,
+  cancelKey,
+  getAgents,
+  type Key,
+  makeKey,
+  type Me,
+  NoAnswer,
+  Refused,
+  turnOff,
+  turnOn,
+} from './api.ts'
+import { CodeForm } from './CodeForm.tsx'
+import { CopyButton } from './CopyButton.tsx'
+import { Quote } from './Quote.tsx'
+import { button, card, link, mainButton } from './styles.ts'
+import { when } from './when.ts'
+import { maybeNotYou } from './wrongCode.ts'
+
+const kinds: Record<string, string> = {
+  'ai-agent': 'AI agent',
+  script: 'Script',
+  service: 'Service',
+  human: 'Person',
+}
+
+type Props = {
+  me: Me
+  onMe: (changes: Partial<Me>) => void
+  onSignedOut: () => void
+}
+
+/** What every form here needs. One answer at a time for the whole page. */
+type Shared = {
+  sendingRef: RefObject<boolean>
+  busy: boolean
+  onBusy: (busy: boolean) => void
+  onSignedOut: () => void
+}
+
+type List = { agents: Agent[]; address: string | null }
+
+/** Agents that connect with a key: adding them, turning them off and on, and their keys. */
+export function Agents({ me, onMe, onSignedOut }: Props) {
+  const [list, setList] = useState<List | 'loading' | 'failed'>('loading')
+  // The only place a new key is ever kept
+  const [made, setMade] = useState<{
+    agent: string
+    key: string
+    entry: Key
+  } | null>(null)
+  /** What just happened to an agent, shown with it. It takes the focus. */
+  const [news, setNews] = useState<{ id: string; text: string } | null>(null)
+  const sendingRef = useRef(false)
+  const [busy, setBusy] = useState(false)
+  const title = useRef<HTMLHeadingElement>(null)
+
+  // Goes up whenever the list changes here or is asked for again
+  const changes = useRef(0)
+  /** Whether it worked. If not, what's already on the page stays. */
+  const load = useCallback(async () => {
+    changes.current += 1
+    try {
+      for (;;) {
+        const before = changes.current
+        const next = await getAgents()
+        // Something changed meanwhile, and this reply may be from before that.
+        if (before !== changes.current) continue
+        setList(next)
+        return true
+      }
+    } catch (error) {
+      if (error instanceof Refused && error.code === 'signed_out') onSignedOut()
+      else setList((now) => (typeof now === 'string' ? 'failed' : now))
+      return false
+    }
+  }, [onSignedOut])
+  const loadRef = useRef(load)
+  useEffect(() => {
+    if (me.agents) void loadRef.current()
+  }, [me.agents])
+
+  const showsKey = made !== null
+  const before = useRef(showsKey)
+  useEffect(() => {
+    if (before.current !== showsKey) title.current?.focus()
+    before.current = showsKey
+  }, [showsKey])
+
+  useEffect(() => {
+    // The browser may keep the page as it is for its Back button, with the key on it.
+    const leave = () => flushSync(() => setMade(null))
+    window.addEventListener('pagehide', leave)
+    return () => window.removeEventListener('pagehide', leave)
+  }, [])
+
+  const heading = (text: ReactNode) => (
+    <h1 ref={title} tabIndex={-1} className="text-2xl font-semibold">
+      {text}
+    </h1>
+  )
+
+  if (!me.agents) {
+    return (
+      <>
+        {heading('Agents and their keys')}
+        <p className="mt-2">
+          This server can’t show them here yet. Ask whoever runs it to update
+          it.
+        </p>
+        <Back />
+      </>
+    )
+  }
+
+  if (made) {
+    const address = typeof list === 'string' ? null : list.address
+    return (
+      <>
+        {heading(
+          <>
+            The new key for <Quote text={made.agent} />
+          </>,
+        )}
+        <p className="mt-2 font-semibold">
+          Copy it now. It’s shown only this once.
+        </p>
+        <div className={`${card()} mt-4`}>
+          <h2 className="font-semibold">Key</h2>
+          <p className="mt-1 font-mono wrap-anywhere">
+            {made.key} <CopyButton name="Copy key" text={made.key} />
+          </p>
+          {address !== null && (
+            <>
+              <h2 className="mt-3 font-semibold">Address to connect to</h2>
+              <Address address={address} />
+            </>
+          )}
+        </div>
+        <p className="mt-4">
+          Put it in the settings of the agent, where it asks for a key or token.
+          It works until {when(made.entry.expires)}.
+        </p>
+        <p className="mt-2">
+          Anyone who has the key can use your Awareness as this agent, so don’t
+          paste it into a chat. If someone else may have seen it, cancel it here
+          and make a new one.
+        </p>
+        <button
+          type="button"
+          className={`${mainButton()} mt-4`}
+          onClick={() => {
+            setMade(null)
+            void load()
+          }}
+        >
+          Done
+        </button>
+      </>
+    )
+  }
+
+  const shared = { sendingRef, busy, onBusy: setBusy, onSignedOut }
+  const changeAgents = (to: (agents: Agent[]) => Agent[]) => {
+    changes.current += 1
+    setList((now) =>
+      typeof now === 'string' ? now : { ...now, agents: to(now.agents) },
+    )
+  }
+  const changeAgent = (id: string, to: (agent: Agent) => Agent) =>
+    changeAgents((agents) =>
+      agents.map((one) => (one.id === id ? to(one) : one)),
+    )
+
+  return (
+    <>
+      {heading('Agents and their keys')}
+      <p className="mt-2">
+        <b>Give each agent its own key.</b> Awareness then knows which one did
+        what, and you can stop one without stopping the others. If you run
+        several Claude Code agents, add each one here, for example dev-website
+        and qa-website.
+      </p>
+      <p className="mt-2">
+        An app can also connect without a key, by signing in as you. Awareness
+        then sees only the app: agents that share it look like one.
+      </p>
+      {typeof list !== 'string' && list.address !== null && (
+        <>
+          <p className="mt-2">They all connect to this address:</p>
+          <Address address={list.address} />
+        </>
+      )}
+      {me.lockedUntil !== null && (
+        <p role="alert" className={`${card(true)} mt-4`}>
+          There were five wrong codes in a row, so codes don’t work until{' '}
+          {when(me.lockedUntil)}. {maybeNotYou} You can still turn agents off
+          and cancel keys.
+        </p>
+      )}
+      {list === 'loading' && <output className="mt-5 block">Loading…</output>}
+      {list === 'failed' && (
+        <>
+          <p role="alert" className="mt-5">
+            Your agents couldn’t be loaded.
+          </p>
+          <button
+            type="button"
+            className={`${button} mt-2`}
+            onClick={() => {
+              setList('loading')
+              void load()
+            }}
+          >
+            Try again
+          </button>
+        </>
+      )}
+      {typeof list !== 'string' && (
+        <>
+          <div className="mt-5 grid gap-5">
+            {list.agents.length === 0 && <p>You have no agents here yet.</p>}
+            {list.agents.map((agent) => (
+              <AgentCard
+                key={agent.id}
+                agent={agent}
+                me={me}
+                onMe={onMe}
+                shared={shared}
+                news={news?.id === agent.id ? news : null}
+                onNews={(text) => setNews({ id: agent.id, text })}
+                onChange={(to) => changeAgent(agent.id, to)}
+                onReload={load}
+                onMade={(key, entry) => {
+                  // In the list right away, so it can be canceled whatever happens next
+                  changeAgent(agent.id, (now) => ({
+                    ...now,
+                    keys: [entry, ...now.keys],
+                  }))
+                  setNews(null)
+                  setMade({ agent: agent.name, key, entry })
+                }}
+              />
+            ))}
+          </div>
+          <AddAgent
+            shared={shared}
+            onAdded={(agent) => {
+              changeAgents((agents) =>
+                [...agents, agent].toSorted((a, b) =>
+                  a.name < b.name ? -1 : 1,
+                ),
+              )
+              setNews({ id: agent.id, text: 'Added. Now make a key for it.' })
+            }}
+            onReload={load}
+          />
+        </>
+      )}
+      <Back />
+    </>
+  )
+}
+
+function Address({ address }: { address: string }) {
+  return (
+    <p className="mt-1 font-mono wrap-anywhere">
+      {address} <CopyButton name="Copy address" text={address} />
+    </p>
+  )
+}
+
+function Back() {
+  return (
+    <p className="mt-5">
+      <a href="/" className={link}>
+        Back to your approvals
+      </a>
+    </p>
+  )
+}
+
+type CardProps = {
+  agent: Agent
+  me: Me
+  onMe: (changes: Partial<Me>) => void
+  shared: Shared
+  news: { text: string } | null
+  onNews: (text: string) => void
+  onChange: (to: (agent: Agent) => Agent) => void
+  /** See how things are now, and say whether that worked */
+  onReload: () => Promise<boolean>
+  onMade: (key: string, entry: Key) => void
+}
+
+function AgentCard({
+  agent,
+  me,
+  onMe,
+  shared,
+  news,
+  onNews,
+  onChange,
+  onReload,
+  onMade,
+}: CardProps) {
+  const id = useId()
+  const [days, setDays] = useState(90)
+  const title = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    // The button that was pressed is gone, or the agent is new.
+    if (news) title.current?.focus()
+  }, [news])
+
+  const codeForm = {
+    ...shared,
+    backupWorks: true,
+    onMe: (changes: Partial<Me>) => {
+      onMe(changes)
+      // The form goes away, so this takes the focus.
+      if (changes.lockedUntil) onNews('There were too many wrong codes.')
+    },
+  }
+
+  const off = agent.disabled !== null
+  const works = (key: Key) => key.state === 'working'
+  const working = agent.keys.filter(works)
+  const earlier = agent.keys.filter((key) => !works(key))
+
+  const withCode = (form: ReactNode) =>
+    me.lockedUntil !== null ? (
+      <p className="mt-2">Codes don’t work until {when(me.lockedUntil)}.</p>
+    ) : me.codesSetUp ? (
+      form
+    ) : (
+      <p className="mt-2">
+        This takes a code from an authenticator app.{' '}
+        <a href="/?codes" className={link}>
+          Set up codes
+        </a>
+      </p>
+    )
+
+  return (
+    <section className={card()} aria-labelledby={`${id}-name`}>
+      <h2
+        id={`${id}-name`}
+        ref={title}
+        tabIndex={-1}
+        className="text-xl font-semibold"
+      >
+        <Quote text={agent.name} />
+      </h2>
+      <output className="block font-medium not-empty:mt-1">{news?.text}</output>
+      <p className="mt-1">
+        {kinds[agent.kind] ?? 'Agent'}
+        {agent.disabled !== null && (
+          <>
+            .{' '}
+            <b>
+              Turned off {when(agent.disabled)}: none of its keys work until you
+              turn it on
+            </b>
+          </>
+        )}
+        . <Activity agent={agent} />
+      </p>
+
+      <h3 className="mt-4 font-semibold">Keys</h3>
+      {working.length === 0 && <p className="mt-1">No working keys.</p>}
+      <ul className="divide-y divide-line">
+        {working.map((key) => (
+          <li key={key.id} className="py-3">
+            <p>
+              <span className="font-mono text-[0.9em]">{key.id}</span>:{' '}
+              {key.lastUsed === null
+                ? 'never used'
+                : `last used ${when(key.lastUsed)}`}
+            </p>
+            <p className="text-sm text-quiet">
+              Made {when(key.created)}. Ends {when(key.expires)}.
+            </p>
+            <details>
+              <summary className={`${link} py-1`}>
+                Cancel key <span className="sr-only">{key.id}</span>
+              </summary>
+              <p className="mt-1">
+                Whatever uses it stops working at once. This can’t be undone.
+              </p>
+              <Action
+                shared={shared}
+                action="Cancel this key"
+                destructive
+                onRun={async () => {
+                  const after = await cancelKey(key.id)
+                  onChange((now) => ({
+                    ...now,
+                    keys: now.keys.map((one) =>
+                      one.id === after.id ? after : one,
+                    ),
+                  }))
+                  onNews('The key is canceled.')
+                }}
+              />
+            </details>
+          </li>
+        ))}
+      </ul>
+      {earlier.length > 0 && (
+        <details className="mt-1">
+          <summary className="cursor-pointer py-1 font-medium">
+            Earlier keys ({earlier.length})
+          </summary>
+          <ul className="space-y-1 text-sm text-quiet">
+            {earlier.map((key) => (
+              <li key={key.id}>
+                <span className="font-mono">{key.id}</span>:{' '}
+                {key.state === 'canceled'
+                  ? `canceled${key.canceled ? ` ${when(key.canceled)}` : ''}`
+                  : `ended ${when(key.expires)}`}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
+      <div className="mt-3 border-t border-line pt-3">
+        {off ? (
+          <details key="on">
+            <summary className={`${link} py-1`}>Turn on</summary>
+            {withCode(
+              <>
+                <p className="mt-1 mb-3">
+                  Its keys work again, except those that were canceled or have
+                  ended.
+                </p>
+                <CodeForm
+                  {...codeForm}
+                  action="Turn it on"
+                  onSubmit={async (code) => {
+                    const after = await turnOn(agent.id, code)
+                    onChange(() => after)
+                    onNews('It’s on.')
+                  }}
+                  unsure="No clear answer came back. Try again with a new code."
+                />
+              </>,
+            )}
+          </details>
+        ) : (
+          <>
+            <details>
+              <summary className={`${link} py-1`}>Make a new key</summary>
+              {withCode(
+                <CodeForm
+                  {...codeForm}
+                  action="Make the key"
+                  onSubmit={async (code) => {
+                    try {
+                      const { key, entry } = await makeKey(agent.id, days, code)
+                      onMade(key, entry)
+                    } catch (error) {
+                      if (!(error instanceof Refused)) throw error
+                      if (error.code !== 'agent_off') throw error
+                      await onReload()
+                      onNews(
+                        'It was turned off meanwhile, so no key was made. Turn it on first.',
+                      )
+                    }
+                  }}
+                  onUnsure={async () =>
+                    onNews(
+                      (await onReload())
+                        ? 'No clear answer came back. If there’s a new key below, nobody has seen it: cancel it, then make another.'
+                        : 'No clear answer came back, and there may be a new key that nobody has seen. Load this page again and look for it before you make another.',
+                    )
+                  }
+                >
+                  <label
+                    htmlFor={`${id}-days`}
+                    className="mt-2 block font-medium"
+                  >
+                    How long it works
+                  </label>
+                  <select
+                    id={`${id}-days`}
+                    value={days}
+                    onChange={(event) => setDays(Number(event.target.value))}
+                    className={`${field} mb-4`}
+                  >
+                    <option value={30}>30 days</option>
+                    <option value={90}>90 days</option>
+                    <option value={365}>A year</option>
+                  </select>
+                </CodeForm>,
+              )}
+            </details>
+            <details key="off">
+              <summary className={`${link} py-1`}>Turn off</summary>
+              <p className="mt-1">
+                All its keys stop working at once. You can turn it on again with
+                a code.
+              </p>
+              <Action
+                shared={shared}
+                action="Turn it off"
+                onRun={async () => {
+                  const after = await turnOff(agent.id)
+                  onChange(() => after)
+                  onNews('It’s off.')
+                }}
+              />
+            </details>
+          </>
+        )}
+      </div>
+    </section>
+  )
+}
+
+const field =
+  'mt-1 block w-full max-w-60 rounded-xl border border-quiet bg-page px-3 py-2'
+
+function Activity({ agent }: { agent: Agent }) {
+  const last = agent.keys
+    .flatMap(({ lastUsed }) => (lastUsed === null ? [] : [lastUsed]))
+    .toSorted((a, b) => Date.parse(b) - Date.parse(a))[0]
+  if (last === undefined) return 'Never used.'
+  const { changes } = agent
+  return (
+    <>
+      Last active {when(last)}.
+      {changes &&
+        (changes.added + changes.changed + changes.deleted === 0
+          ? ' It changed nothing in the last 30 days.'
+          : ` Entries in the last 30 days: ${changes.added} added, ${changes.changed} changed, ${changes.deleted} deleted.`)}
+    </>
+  )
+}
+
+/** Something that takes no code */
+function Action({
+  shared,
+  action,
+  destructive = false,
+  onRun,
+}: {
+  shared: Shared
+  action: string
+  destructive?: boolean
+  onRun: () => Promise<void>
+}) {
+  const [problem, setProblem] = useState('')
+  return (
+    <>
+      <p role="alert" className="font-medium text-critical not-empty:mt-2">
+        {problem}
+      </p>
+      <button
+        type="button"
+        className={`${mainButton(destructive)} my-2`}
+        aria-disabled={shared.busy}
+        onClick={() =>
+          send(
+            shared,
+            setProblem,
+            onRun,
+            async () =>
+              'No clear answer came back. Try again: doing it twice does no harm.',
+          )
+        }
+      >
+        {action}
+      </button>
+    </>
+  )
+}
+
+function AddAgent({
+  shared,
+  onAdded,
+  onReload,
+}: {
+  shared: Shared
+  onAdded: (agent: Agent) => void
+  onReload: () => Promise<boolean>
+}) {
+  const id = useId()
+  const [name, setName] = useState('')
+  const [kind, setKind] = useState('ai-agent')
+  const [problem, setProblem] = useState('')
+  const input = useRef<HTMLInputElement>(null)
+  return (
+    <section className={`${card()} mt-5`}>
+      <h2 className="text-xl font-semibold">Add an agent</h2>
+      <form
+        noValidate
+        className="mt-2"
+        onSubmit={(event) => {
+          event.preventDefault()
+          const typed = name.trim()
+          if (typed === '') {
+            setProblem('Type a name first.')
+            input.current?.focus()
+            return
+          }
+          void send(
+            shared,
+            (text) => {
+              setProblem(text)
+              if (text) input.current?.focus()
+            },
+            async () => {
+              const agent = await addAgent(typed, kind)
+              setName('')
+              onAdded(agent)
+            },
+            async () =>
+              (await onReload())
+                ? 'No clear answer came back. See if it’s in the list before you try again.'
+                : 'No clear answer came back. Load this page again, and see if it’s in the list.',
+          )
+        }}
+      >
+        <label htmlFor={`${id}-name`} className="block font-medium">
+          Name
+        </label>
+        <p id={`${id}-hint`} className="text-sm text-quiet">
+          For example dev-website: lowercase letters, digits, dots, hyphens and
+          underscores. You can’t change it later, or delete the agent.
+        </p>
+        <input
+          id={`${id}-name`}
+          ref={input}
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          autoComplete="off"
+          autoCapitalize="off"
+          autoCorrect="off"
+          spellCheck={false}
+          aria-invalid={problem !== ''}
+          aria-describedby={`${id}-hint ${id}-problem`}
+          className={`${field} font-mono`}
+        />
+        <label htmlFor={`${id}-kind`} className="mt-4 block font-medium">
+          What it is
+        </label>
+        <select
+          id={`${id}-kind`}
+          value={kind}
+          onChange={(event) => setKind(event.target.value)}
+          className={field}
+        >
+          <option value="ai-agent">AI agent</option>
+          <option value="script">Script</option>
+          <option value="service">Service</option>
+        </select>
+        <p
+          id={`${id}-problem`}
+          role="alert"
+          className="font-medium text-critical not-empty:mt-2"
+        >
+          {problem}
+        </p>
+        <button
+          type="submit"
+          className={`${mainButton()} mt-4`}
+          aria-disabled={shared.busy}
+        >
+          Add
+        </button>
+      </form>
+    </section>
+  )
+}
+
+const isUnsure = (error: unknown) =>
+  !(error instanceof Refused) || error.code === 'unavailable'
+
+const words: Record<string, string> = {
+  bad_name:
+    'That name can’t be used. It needs lowercase letters, digits, dots, hyphens or underscores, at most 64 of them, and starts with a letter or digit.',
+  name_taken: 'There’s already an agent with that name.',
+  too_many_agents:
+    'You have 100 agents, and that’s the most there can be. Use one you no longer need.',
+  not_found: 'It isn’t there any more. Load this page again.',
+}
+
+/** Does one thing at a time, and says what went wrong. */
+async function send(
+  { sendingRef, onBusy, onSignedOut }: Shared,
+  onProblem: (text: string) => void,
+  run: () => Promise<void>,
+  /** What to say when it may or may not have happened */
+  unsure: () => Promise<string>,
+) {
+  if (sendingRef.current) return
+  sendingRef.current = true
+  onBusy(true)
+  onProblem('')
+  try {
+    await run()
+  } catch (error) {
+    if (error instanceof Refused && error.code === 'signed_out') onSignedOut()
+    else if (isUnsure(error)) {
+      if (!(error instanceof Refused || error instanceof NoAnswer))
+        console.error(error)
+      onProblem(await unsure())
+    } else if (error instanceof Refused)
+      onProblem(words[error.code] ?? error.message)
+  }
+  sendingRef.current = false
+  onBusy(false)
+}

@@ -22,6 +22,8 @@ export type Me = {
   name: string
   codesSetUp: boolean
   lockedUntil: string | null
+  /** Whether the server has agents and keys to show */
+  agents: boolean
 }
 
 /** The server said no, and said why. */
@@ -60,6 +62,7 @@ export async function getMe(): Promise<Me> {
     lockedUntil: isTime(me.approvals_locked_until)
       ? me.approvals_locked_until
       : null,
+    agents: me.agents === true,
   }
 }
 
@@ -123,6 +126,60 @@ async function backupCodes(step: string, code: string): Promise<string[]> {
     throw new NoAnswer()
   return codes
 }
+
+export type Key = {
+  id: string
+  state: string
+  created: string
+  expires: string
+  canceled: string | null
+  lastUsed: string | null
+}
+
+export type Agent = {
+  id: string
+  name: string
+  kind: string
+  disabled: string | null
+  /** In the last 30 days. An older server doesn't say. */
+  changes: { added: number; changed: number; deleted: number } | null
+  keys: Key[]
+}
+
+export async function getAgents() {
+  const list = await call('/site/agents')
+  if (!Array.isArray(list.entries)) throw new NoAnswer()
+  return {
+    agents: list.entries.map(readAgent),
+    /** What an agent connects to, if the server knows */
+    address: typeof list.mcp_url === 'string' ? list.mcp_url : null,
+  }
+}
+
+export const addAgent = async (name: string, kind: string) =>
+  readAgent(await call('/site/agents', { name, kind }))
+
+const agentPath = (id: string) => `/site/agents/${encodeURIComponent(id)}`
+
+export const turnOff = async (id: string) =>
+  readAgent(await call(`${agentPath(id)}/disable`, {}))
+
+export const turnOn = async (id: string, code: string) =>
+  readAgent(await call(`${agentPath(id)}/enable`, { code }))
+
+/** Makes a key. Only this reply ever has it. */
+export async function makeKey(id: string, days: number, code: string) {
+  const { key, entry } = await call(`${agentPath(id)}/keys`, { days, code })
+  if (typeof key !== 'string' || key === '') throw new NoAnswer()
+  return { key, entry: readKey(entry) }
+}
+
+export const cancelKey = async (id: string) =>
+  readKey(await call(`/site/keys/${encodeURIComponent(id)}/cancel`, {}))
+
+/** Whether the address asks for the page for agents and their keys. */
+export const asksForAgents = (search: string) =>
+  new URLSearchParams(search).has('agents')
 
 /** Whether the address asks for the codes page. */
 export const asksForCodes = (search: string) =>
@@ -194,6 +251,54 @@ function readRequest(value: unknown): ApprovalRequest {
     requestedBy: readParty(value.requested_by),
     decided: isTime(value.decided) ? value.decided : null,
     decidedBy: readParty(value.decided_by),
+  }
+}
+
+function readAgent(value: unknown): Agent {
+  if (
+    !isObject(value) ||
+    typeof value.id !== 'string' ||
+    typeof value.name !== 'string' ||
+    !Array.isArray(value.keys)
+  )
+    throw new NoAnswer()
+  const { changes } = value
+  return {
+    id: value.id,
+    name: value.name,
+    kind: String(value.kind),
+    disabled: isTime(value.disabled) ? value.disabled : null,
+    changes:
+      isObject(changes) &&
+      typeof changes.added === 'number' &&
+      typeof changes.changed === 'number' &&
+      typeof changes.deleted === 'number'
+        ? {
+            added: changes.added,
+            changed: changes.changed,
+            deleted: changes.deleted,
+          }
+        : null,
+    keys: value.keys.map(readKey),
+  }
+}
+
+function readKey(value: unknown): Key {
+  if (
+    !isObject(value) ||
+    typeof value.id !== 'string' ||
+    typeof value.state !== 'string' ||
+    !isTime(value.created) ||
+    !isTime(value.expires)
+  )
+    throw new NoAnswer()
+  return {
+    id: value.id,
+    state: value.state,
+    created: value.created,
+    expires: value.expires,
+    canceled: isTime(value.canceled) ? value.canceled : null,
+    lastUsed: isTime(value.last_used) ? value.last_used : null,
   }
 }
 

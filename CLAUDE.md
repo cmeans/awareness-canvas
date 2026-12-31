@@ -5,12 +5,13 @@ Guidance for Claude Code when working in this repository.
 
 ## What this is
 
-The web site for [mcp-awareness](https://github.com/cmeans/mcp-awareness), starting with one page where people approve things that can't be undone.
+The web site for [mcp-awareness](https://github.com/cmeans/mcp-awareness), starting with a page where people approve things that can't be undone, and one for their agents and the agents' keys.
 
-- `docs/page-one-approvals.md` is the approved plan for that page. It wins over other documents.
+- `docs/page-one-approvals.md` is the approved plan for the first page. It wins over other documents.
 - `docs/site-api.md` is the contract with the server. The server side is built in mcp-awareness: agree on a change with its Dev session first. Never build a server here.
 - `fake/api.ts` stands in for the server in development and the browser tests, and is never in the build. Keep it in step with `docs/site-api.md`. `/site/fake` lists its situations: add one for each new state of the page.
-- `docs/design.md` is the wider design. Only page one is being built.
+- The maintainer approved the page for agents and keys (`/?agents`) on 2026-12-30. `docs/site-api.md` says what it can do.
+- `docs/design.md` is the wider design. Build nothing else from it until the maintainer approves it.
 
 ## Commands
 

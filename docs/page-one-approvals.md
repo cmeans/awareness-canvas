@@ -253,7 +253,7 @@ Each step is its own pull request, off until switched on.
 
 ## Not in page one
 
-Browsing or searching entries, trash and expired entries, managing agents, chat, windows, widgets, and approvals by more than one person.
+Browsing or searching entries, trash and expired entries, managing agents (a page of its own since: see [site-api.md](site-api.md)), chat, windows, widgets, and approvals by more than one person.
 
 ## Still to check, in step 1
 

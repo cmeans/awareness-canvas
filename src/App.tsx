@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 Chris Means
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { Agents } from './Agents.tsx'
 import {
   type ApprovalRequest,
+  asksForAgents,
   asksForCodes,
   getMe,
   getRequest,
@@ -18,6 +20,7 @@ import { Quote } from './Quote.tsx'
 import { RequestCard } from './RequestCard.tsx'
 import { card, link, mainButton } from './styles.ts'
 import { when } from './when.ts'
+import { maybeNotYou } from './wrongCode.ts'
 
 type Page =
   | { at: 'loading' | 'signed-out' | 'failed' }
@@ -71,6 +74,7 @@ function unlessMissing(error: unknown) {
 
 export function App() {
   const codes = asksForCodes(window.location.search)
+  const agents = !codes && asksForAgents(window.location.search)
   const [page, setPage] = useState<Page>({ at: 'loading' })
   const [retrying, setRetrying] = useState(false)
   const [, setSeen] = useState(0)
@@ -109,13 +113,13 @@ export function App() {
       // On the codes page the person may be back from their app too.
       if (
         page.at === 'failed' ||
-        (page.at === 'ready' && waiting === 0 && !codes)
+        (page.at === 'ready' && waiting === 0 && !codes && !agents)
       )
         void reload()
     }
     document.addEventListener('visibilitychange', back)
     return () => document.removeEventListener('visibilitychange', back)
-  }, [page.at, waiting, codes, reload])
+  }, [page.at, waiting, codes, agents, reload])
 
   const lockedUntil = page.at === 'ready' ? page.me.lockedUntil : null
   const changeMe = useCallback((changes: Partial<Me>) => {
@@ -183,7 +187,7 @@ export function App() {
   if (page.at !== 'ready') {
     const id = linkedId(window.location.search)
     const back = encodeURIComponent(
-      codes ? '/?codes' : id ? `/?request=${id}` : '/',
+      codes ? '/?codes' : agents ? '/?agents' : id ? `/?request=${id}` : '/',
     )
     return (
       <Frame>
@@ -224,6 +228,13 @@ export function App() {
       </Frame>
     )
   }
+  if (agents) {
+    return (
+      <Frame me={me}>
+        <Agents me={me} onMe={changeMe} onSignedOut={() => signedOut(false)} />
+      </Frame>
+    )
+  }
   return (
     <Frame me={me}>
       <h1 ref={title} tabIndex={-1} className="text-2xl font-semibold">
@@ -253,8 +264,7 @@ export function App() {
       {lockedUntil !== null && (
         <p role="alert" className={`${card(true)} mt-4`}>
           There were five wrong codes in a row, so approving is stopped until{' '}
-          {when(lockedUntil)}. If that wasn’t you, someone may be able to use
-          your account: tell whoever runs this server.
+          {when(lockedUntil)}. {maybeNotYou}
         </p>
       )}
       <div className="mt-5 grid gap-5">
@@ -291,6 +301,13 @@ export function App() {
             Codes and backup codes
           </a>
         </p>
+        {me.agents && (
+          <p className="mt-3">
+            <a href="/?agents" className={link}>
+              Agents and their keys
+            </a>
+          </p>
+        )}
       </footer>
     </Frame>
   )
