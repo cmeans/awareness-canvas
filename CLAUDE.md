@@ -49,5 +49,5 @@ npx playwright test -g "narrow"  # one browser test, on the last build
 - The body has a `## Summary` and a `## QA` checklist: what to do, and what should happen.
 - A test for every behavior, and the README when it no longer tells the truth.
 - Labels move by themselves (`.github/workflows/pr-labels*.yml`). Only the maintainer applies `QA Approved`, which the `QA Gate` check waits for.
-- `pr-labels.yml`, `pr-labels-ci.yml`, `qa-gate.yml` and `gitleaks.yml` come from mcp-awareness, partly with mcp-synology's fixes, as each file's header says: fix a bug in both.
+- `pr-labels.yml`, `pr-labels-ci.yml` and `qa-gate.yml` come from mcp-awareness, partly with mcp-synology's fixes, and the scan in `gitleaks.yml` from mcp-awareness-infra, as each file's header says: fix a bug in both.
 - Source files, workflows and documents (not images) start with the `SPDX-License-Identifier` line the others have.

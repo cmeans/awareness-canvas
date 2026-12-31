@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto'
 import {
   copyFileSync,
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -477,6 +478,42 @@ test('a pull request can’t change these workflows for itself, or run its code 
     for (const block of text.split(' run: |\n').slice(1))
       expect(block.split(/\n {0,9}\S/)[0]).not.toContain('${{')
   }
+})
+
+// Without these, a pull request can keep something out of its own scan, and the check stays green.
+describe('the scans', () => {
+  test('gitleaks reads every commit, and only its own rules count', () => {
+    const { env, code } = step('gitleaks.yml', 'Scan for secrets')
+    expect(workflow('gitleaks.yml')).toContain('fetch-depth: 0')
+    expect(workflow('gitleaks.yml')).toMatch(
+      /GITLEAKS_CONFIG_TOML: \|\n +\[extend\]\n +useDefault = true\n/,
+    )
+    expect(code).toContain('-e GITLEAKS_CONFIG_TOML')
+    expect(code).toContain('--ignore-gitleaks-allow')
+    // What git is asked for: a pull request's commits, and all of them on main
+    const args = (base: string) =>
+      spawnSync('bash', ['-c', `docker() { printf '%s\\n' "$@"; }\n${code}`], {
+        encoding: 'utf8',
+        env: { PATH: process.env.PATH, BASE: base, HEAD: 'new', IMAGE: 'i' },
+      }).stdout.split('\n')
+    expect(args('old')).toContain('--log-opts=-m old..new')
+    expect(args('')).toContain('--log-opts=-m new')
+    expect(env.map(([, name]) => name)).toEqual(['BASE', 'HEAD'])
+  })
+
+  test('semgrep leaves no file out', () => {
+    mkdirSync(join(folder, 'src'))
+    for (const place of ['', 'src'])
+      writeFileSync(join(folder, place, '.semgrepignore'), '*')
+    const { code } = step('semgrep.yml', 'Scan every file')
+    expect(spawnSync('bash', ['-e', '-c', code], { cwd: folder }).status).toBe(
+      0,
+    )
+    // Empty, not gone: without one, folders such as tests are skipped.
+    expect(readFileSync(join(folder, '.semgrepignore'), 'utf8')).toBe('')
+    expect(existsSync(join(folder, 'src', '.semgrepignore'))).toBe(false)
+    expect(step('semgrep.yml', 'Run Semgrep').code).toContain('--disable-nosem')
+  })
 })
 
 // The stand-in answers whatever a job may do. GitHub refuses a write its job has no

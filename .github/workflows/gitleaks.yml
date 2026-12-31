@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 Chris Means
-# From cmeans/mcp-awareness; keep the two alike.
+# The scan is from cmeans/mcp-awareness-infra, in place of cmeans/mcp-awareness's gitleaks-action.
 
 name: gitleaks
 
@@ -18,14 +18,25 @@ jobs:
     # too, or every PR waits for a check that never reports.
     name: gitleaks
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      # Scans the PR commit range (pull_request) or full history (push).
-      # A false alarm goes in .gitleaksignore at the repo root, with the reason.
-      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+          persist-credentials: false
+      # Every commit in the pull request, merges included; on main, the whole history.
+      # Only gitleaks' own rules count: a .gitleaks.toml or a gitleaks:allow comment in the pull
+      # request changes nothing. A false alarm goes in .gitleaksignore at the repo root, one
+      # finding a line, with the reason.
+      - name: Scan for secrets
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITLEAKS_ENABLE_COMMENTS: false
-          GITLEAKS_ENABLE_SUMMARY: true
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          IMAGE: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+          GITLEAKS_CONFIG_TOML: |
+            [extend]
+            useDefault = true
+        run: |
+          docker run --rm -v "$PWD:/repo" -w /repo -e GITLEAKS_CONFIG_TOML "$IMAGE" \
+            git /repo --redact --verbose --ignore-gitleaks-allow \
+            --log-opts="-m ${BASE:+$BASE..}$HEAD"

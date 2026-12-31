@@ -23,6 +23,13 @@ jobs:
       image: semgrep/semgrep:1.161.0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Or a pull request could keep its own files out of the scan. An empty file, not none:
+      # without one, Semgrep skips folders such as tests and dist.
+      - name: Scan every file
+        run: |
+          find . -name .semgrepignore -delete
+          touch .semgrepignore
+      # --disable-nosem: a nosemgrep comment changes nothing either.
       - name: Run Semgrep
         run: |
           semgrep \
@@ -31,6 +38,7 @@ jobs:
             --config p/owasp-top-ten \
             --config p/github-actions \
             --error \
+            --disable-nosem \
             --oss-only \
             --skip-unknown-extensions \
             --metrics=off
