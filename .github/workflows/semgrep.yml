@@ -17,6 +17,7 @@ jobs:
     # too, or every PR waits for a check that never reports.
     name: semgrep
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     # A pinned version, so a new release can't change the engine without a PR. The rule
     # packs come from the registry at run time, so new rules can still appear.
     container:
@@ -29,7 +30,12 @@ jobs:
         run: |
           find . -name .semgrepignore -delete
           touch .semgrepignore
-      # --disable-nosem: a nosemgrep comment changes nothing either.
+          # Semgrep's TypeScript rules don't run on these.
+          if find . -name '*.mts' -o -name '*.cts' -o -name '*.vue' | grep .; then
+            echo "::error::Use .ts or .tsx: these files wouldn't be scanned"
+            exit 1
+          fi
+      # No comment switches a rule off, and no file is too big or takes too long.
       - name: Run Semgrep
         run: |
           semgrep \
@@ -39,6 +45,8 @@ jobs:
             --config p/github-actions \
             --error \
             --disable-nosem \
+            --max-target-bytes 0 \
+            --timeout 0 \
             --oss-only \
             --skip-unknown-extensions \
             --metrics=off

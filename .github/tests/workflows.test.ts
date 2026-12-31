@@ -480,25 +480,69 @@ test('a pull request can’t change these workflows for itself, or run its code 
   }
 })
 
-// Without these, a pull request can keep something out of its own scan, and the check stays green.
+// Without these, something in a pull request could be left out of its scan, and the check stay green.
 describe('the scans', () => {
+  /** What the secret scan runs, with this as gitleaks' output and exit code. */
+  const secrets = (base: string, says = 'no leaks found', exit = 0) => {
+    const { code } = step('gitleaks.yml', 'Scan for secrets')
+    const { status } = spawnSync(
+      'bash',
+      [
+        '-e',
+        '-c',
+        `docker() { printf '%s\\n' "$@" > args; echo "$SAYS"; return $EXIT; }\n${code}`,
+      ],
+      {
+        cwd: folder,
+        env: {
+          PATH: process.env.PATH,
+          PWD: folder,
+          RUNNER_TEMP: folder,
+          BASE: base,
+          HEAD: 'new',
+          IMAGE: 'image',
+          SAYS: says,
+          EXIT: String(exit),
+        },
+      },
+    )
+    const args = readFileSync(join(folder, 'args'), 'utf8').trim().split('\n')
+    return { status, args }
+  }
+
   test('gitleaks reads every commit, and only its own rules count', () => {
-    const { env, code } = step('gitleaks.yml', 'Scan for secrets')
-    expect(workflow('gitleaks.yml')).toContain('fetch-depth: 0')
-    expect(workflow('gitleaks.yml')).toMatch(
+    const text = workflow('gitleaks.yml')
+    expect(text).toContain('fetch-depth: 0')
+    expect(text).toMatch(
       /GITLEAKS_CONFIG_TOML: \|\n +\[extend\]\n +useDefault = true\n/,
     )
-    expect(code).toContain('-e GITLEAKS_CONFIG_TOML')
-    expect(code).toContain('--ignore-gitleaks-allow')
-    // What git is asked for: a pull request's commits, and all of them on main
-    const args = (base: string) =>
-      spawnSync('bash', ['-c', `docker() { printf '%s\\n' "$@"; }\n${code}`], {
-        encoding: 'utf8',
-        env: { PATH: process.env.PATH, BASE: base, HEAD: 'new', IMAGE: 'i' },
-      }).stdout.split('\n')
-    expect(args('old')).toContain('--log-opts=-m old..new')
-    expect(args('')).toContain('--log-opts=-m new')
-    expect(env.map(([, name]) => name)).toEqual(['BASE', 'HEAD'])
+    // Git's empty tree
+    expect(text).toContain(
+      'GIT_ATTR_SOURCE: 4b825dc642cb6eb9a060e54bf8d69288fbee4904\n',
+    )
+    const { status, args } = secrets('old')
+    expect(status).toBe(0)
+    expect(args.slice(args.indexOf('-e'))).toEqual([
+      '-e',
+      'GITLEAKS_CONFIG_TOML',
+      '-e',
+      'GIT_ATTR_SOURCE',
+      'image',
+      'git',
+      '/repo',
+      '--redact',
+      '--verbose',
+      '--no-color',
+      '--ignore-gitleaks-allow',
+      '--log-opts=-m --text old..new',
+    ])
+    // On main, all of them
+    expect(secrets('').args.at(-1)).toBe('--log-opts=-m --text new')
+  })
+
+  test('a leak or an error fails the secret scan', () => {
+    expect(secrets('old', 'leaks found: 1', 1).status).toBe(1)
+    expect(secrets('old', '5:37AM ERR stderr is not empty').status).toBe(1)
   })
 
   test('semgrep leaves no file out', () => {
@@ -506,13 +550,23 @@ describe('the scans', () => {
     for (const place of ['', 'src'])
       writeFileSync(join(folder, place, '.semgrepignore'), '*')
     const { code } = step('semgrep.yml', 'Scan every file')
-    expect(spawnSync('bash', ['-e', '-c', code], { cwd: folder }).status).toBe(
-      0,
-    )
+    const prepare = () =>
+      spawnSync('bash', ['-e', '-c', code], { cwd: folder }).status
+    expect(prepare()).toBe(0)
     // Empty, not gone: without one, folders such as tests are skipped.
     expect(readFileSync(join(folder, '.semgrepignore'), 'utf8')).toBe('')
     expect(existsSync(join(folder, 'src', '.semgrepignore'))).toBe(false)
-    expect(step('semgrep.yml', 'Run Semgrep').code).toContain('--disable-nosem')
+    writeFileSync(join(folder, 'src', 'a.mts'), '')
+    expect(prepare()).toBe(1)
+
+    const flags = step('semgrep.yml', 'Run Semgrep').code
+    for (const flag of [
+      '--error',
+      '--disable-nosem',
+      '--max-target-bytes 0',
+      '--timeout 0',
+    ])
+      expect(flags).toContain(` ${flag} \\\n`)
   })
 })
 
