@@ -737,3 +737,26 @@ test('coming back after a lost answer shows what became of it', async ({
   await comeBack(page)
   await expect(heading(page, 'Approved Test request')).toBeVisible()
 })
+
+test('answering all on the page doesn’t hide that more are waiting', async ({
+  page,
+}) => {
+  const list = '**/site/requests?state=waiting*'
+  await page.route(list, async (route) => {
+    const response = await route.fetch()
+    const json = { ...(await response.json()), has_more: true }
+    await route.fulfill({ response, json })
+  })
+  await open(page, 'one')
+  await expect(
+    heading(page, '1 or more things need your approval'),
+  ).toBeVisible()
+  await approve(page)
+  await expect(heading(page, 'More things need your approval')).toBeVisible()
+  await expect(page.getByText('all caught up')).toHaveCount(0)
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
+  await page.unroute(list)
+  await page.getByRole('link', { name: 'Show them' }).click()
+  await expect(heading(page, 'Nothing needs your approval')).toBeVisible()
+  await expect(page.getByText('all caught up')).toBeVisible()
+})

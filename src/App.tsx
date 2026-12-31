@@ -239,18 +239,27 @@ export function App() {
     <Frame me={me}>
       <h1 ref={title} tabIndex={-1} className="text-2xl font-semibold">
         {waiting === 0
-          ? 'Nothing needs your approval'
-          : waiting === 1
+          ? hasMore
+            ? 'More things need your approval'
+            : 'Nothing needs your approval'
+          : waiting === 1 && !hasMore
             ? '1 thing needs your approval'
             : `${waiting}${hasMore ? ' or more' : ''} things need your approval`}
       </h1>
       {waiting > 0 && (
         <p className="mt-2">
-          Your AI agents can’t do {waiting === 1 ? 'this' : 'these'} without
-          you. It’s up to you.
+          Your AI agents can’t do {waiting === 1 && !hasMore ? 'this' : 'these'}{' '}
+          without you. It’s up to you.
         </p>
       )}
-      {waiting === 0 && !missing && !missed && (
+      {waiting === 0 && hasMore && (
+        <p className="mt-4">
+          <a href="/" className={`${mainButton()} inline-block`}>
+            Show them
+          </a>
+        </p>
+      )}
+      {waiting === 0 && !hasMore && !missing && !missed && (
         <p className="mt-2">
           You’re all caught up. When an agent needs a yes from you, you’ll find
           it here.
