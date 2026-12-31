@@ -93,6 +93,7 @@ const states: Record<string, (page: Page) => Promise<void>> = {
     await open(page)
     await makeKey(page, 'dev-laptop')
     await expect(page.getByText(/^awareness_/)).toBeVisible()
+    await unfold(page.locator('main'), 'If the agent runs in Claude Code')
   },
   'wrong code': async (page) => {
     await open(page)
@@ -145,7 +146,9 @@ test('adding an agent and making its first key', async ({ page }) => {
   await expect(page.getByText('several Claude Code agents')).toBeVisible()
   await expect(page.getByText('look like one')).toBeVisible()
   await expect(page.getByText(/needs? no key/)).toHaveCount(0)
-  await expect(page.getByText('https://awareness.example/mcp')).toBeVisible()
+  await expect(
+    page.getByText('https://awareness.example/mcp', { exact: true }),
+  ).toBeVisible()
   await add(page, 'dev-website')
   await expect(heading(page, '“dev-website”')).toBeFocused()
   await expect(agent(page, 'dev-website')).toContainText('Now make a key')
@@ -163,7 +166,9 @@ test('adding an agent and making its first key', async ({ page }) => {
 
   await expect(heading(page, 'The new key for “dev-website”')).toBeFocused()
   const key = (await page.getByText(/^awareness_/).textContent())!.trim()
-  await expect(page.getByText('https://awareness.example/mcp')).toBeVisible()
+  await expect(
+    page.getByText('https://awareness.example/mcp', { exact: true }),
+  ).toBeVisible()
   await press(page, 'Done')
   await expect(heading(page, 'Agents and their keys')).toBeFocused()
   await expect(agent(page, 'dev-website').getByRole('listitem')).toHaveCount(1)
@@ -436,3 +441,99 @@ test('signed out before the list comes', async ({ page }) => {
   await page.goto('/?agents')
   await expect(heading(page, 'You’ve been signed out')).toBeVisible()
 })
+
+test('a new key says how to put it into Claude Code', async ({ page }) => {
+  await open(page)
+  await makeKey(page, 'dev-laptop')
+  await unfold(page.locator('main'), 'If the agent runs in Claude Code')
+  const commands = await page.locator('code').allTextContents()
+  expect(commands).toEqual([
+    'mcp-awareness-key save --agent dev-laptop --server https://awareness.example/mcp',
+    `claude mcp add-json awareness '{"type":"http","url":"https://awareness.example/mcp","headersHelper":"mcp-awareness-key headers --agent dev-laptop"}'`,
+  ])
+  // The key itself would stay in the terminal's history.
+  expect(commands.join()).not.toContain('awareness_')
+  await expect(page.getByRole('link', { name: 'install' })).toHaveAttribute(
+    'target',
+    '_blank',
+  )
+})
+
+for (const address of [null, "https://a.example/mcp'; x '"])
+  test(`no commands with the address ${address}`, async ({ page }) => {
+    await page.route('**/site/agents', async (route) => {
+      const response = await route.fetch()
+      const json = { ...(await response.json()), mcp_url: address }
+      await route.fulfill({ response, json })
+    })
+    await open(page)
+    await makeKey(page, 'dev-laptop')
+    await expect(page.getByText(/^awareness_/)).toBeVisible()
+    await expect(page.locator('code')).toHaveCount(0)
+  })
+
+test('an address looks as it is, with no signs joined', async ({ page }) => {
+  await open(page)
+  await expect(page.getByText('https://awareness.example/mcp')).toHaveCSS(
+    'font-variant-ligatures',
+    'none',
+  )
+})
+
+const withoutCode: [string, string, (page: Page) => Promise<Locator>][] = [
+  [
+    'canceling a key',
+    '**/site/keys/*/cancel',
+    async (page) => {
+      const card = agent(page, 'dev-laptop')
+      await unfold(card, 'Cancel key')
+      return card.getByRole('button', { name: 'Cancel this key' }).first()
+    },
+  ],
+  [
+    'turning an agent off',
+    '**/disable',
+    async (page) => {
+      const card = agent(page, 'dev-laptop')
+      await unfold(card, 'Turn off')
+      return card.getByRole('button', { name: 'Turn it off' })
+    },
+  ],
+  [
+    'adding an agent',
+    '**/site/agents',
+    async (page) => {
+      await page.getByLabel('Name').fill('dev-website')
+      return page.getByRole('button', { name: 'Add', exact: true })
+    },
+  ],
+]
+for (const [what, address, prepare] of withoutCode) {
+  test(`${what}: pressing twice sends it once`, async ({ page }) => {
+    await open(page)
+    const button = await prepare(page)
+    let sent = 0
+    await page.route(address, async (route) => {
+      if (route.request().method() === 'POST') sent += 1
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      await route.fallback()
+    })
+    const answer = page.waitForResponse(address)
+    await button.dblclick()
+    await answer
+    expect(sent).toBe(1)
+  })
+
+  test(`${what}: says so if you’ve been signed out`, async ({ page }) => {
+    await open(page)
+    const button = await prepare(page)
+    await page.route(address, (route) =>
+      route.fulfill({
+        status: 401,
+        json: { error: { code: 'signed_out', message: 'No.' } },
+      }),
+    )
+    await button.click()
+    await expect(heading(page, 'You’ve been signed out')).toBeVisible()
+  })
+}
