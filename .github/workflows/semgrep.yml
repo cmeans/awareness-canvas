@@ -26,13 +26,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Or a pull request could keep its own files out of the scan. An empty file, not none:
       # without one, Semgrep skips folders such as tests and dist.
-      - name: Scan every file
+      - name: Let no file opt out
         run: |
           find . -name .semgrepignore -delete
           touch .semgrepignore
-          # Semgrep's TypeScript rules don't run on these.
-          if find . -name '*.mts' -o -name '*.cts' -o -name '*.vue' | grep .; then
-            echo "::error::Use .ts or .tsx: these files wouldn't be scanned"
+      # Semgrep goes by a file's ending, and counts the ones it has no rules for as scanned. Vite
+      # puts any file into the page that a script imports, whatever its ending. Outside src,
+      # that's for the reviewer to see.
+      - name: Refuse scripts the rules don't know
+        run: |
+          FOUND=$(
+            find src ! -type d ! \( -type f \( -name '*.ts' -o -name '*.tsx' -o -name '*.css' -o -name '*.svg' \) \)
+            find . -name '*.mts' -o -name '*.cts' -o -name '*.vue'
+          )
+          if [ -n "$FOUND" ]; then
+            echo "$FOUND"
+            echo "::error::These wouldn't be scanned. Use .ts or .tsx, or allow the ending in semgrep.yml"
             exit 1
           fi
       # No comment switches a rule off, and no file is too big or takes too long.

@@ -24,11 +24,13 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      # Every commit in the pull request, merges included; on main, the whole history. Every file
-      # is read as text, with no git attributes (the empty tree has none) and only gitleaks' own
+      # Every commit in the pull request, merges included; on main, the whole history. Files are
+      # read as text, with no git attributes (the empty tree has none) and only gitleaks' own
       # rules. An error fails the check: gitleaks alone would report no leaks.
-      # A false alarm goes in .gitleaksignore at the repo root, one finding a line, with the
-      # reason. A reviewer must look at every change to that file and to this one.
+      # Not checked: commit messages, and the files gitleaks' own rules skip, such as lock files,
+      # images (SVG too), PDFs, node_modules and some minified libraries. A reviewer must look at
+      # those, and at every change to this file and to .gitleaksignore (at the repo root, for
+      # false alarms: one finding a line, with the reason).
       - name: Scan for secrets
         env:
           BASE: ${{ github.event.pull_request.base.sha }}

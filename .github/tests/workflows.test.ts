@@ -15,6 +15,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -545,20 +546,55 @@ describe('the scans', () => {
     expect(secrets('old', '5:37AM ERR stderr is not empty').status).toBe(1)
   })
 
-  test('semgrep leaves no file out', () => {
+  test('the secret scan compares the right commits', () => {
+    const { env } = step('gitleaks.yml', 'Scan for secrets')
+    expect(env.map(([, name, value]) => [name, value])).toEqual([
+      ['BASE', 'github.event.pull_request.base.sha'],
+      ['HEAD', 'github.event.pull_request.head.sha || github.sha'],
+    ])
+  })
+
+  /** Runs this step of the code scan in the folder. */
+  const code = (name: string) =>
+    spawnSync('bash', ['-e', '-c', step('semgrep.yml', name).code], {
+      cwd: folder,
+    }).status
+
+  test('no file opts out of semgrep', () => {
     mkdirSync(join(folder, 'src'))
     for (const place of ['', 'src'])
       writeFileSync(join(folder, place, '.semgrepignore'), '*')
-    const { code } = step('semgrep.yml', 'Scan every file')
-    const prepare = () =>
-      spawnSync('bash', ['-e', '-c', code], { cwd: folder }).status
-    expect(prepare()).toBe(0)
+    expect(code('Let no file opt out')).toBe(0)
     // Empty, not gone: without one, folders such as tests are skipped.
     expect(readFileSync(join(folder, '.semgrepignore'), 'utf8')).toBe('')
     expect(existsSync(join(folder, 'src', '.semgrepignore'))).toBe(false)
-    writeFileSync(join(folder, 'src', 'a.mts'), '')
-    expect(prepare()).toBe(1)
+  })
 
+  test('scripts that semgrep has no rules for are refused', () => {
+    const refuse = () => code("Refuse scripts the rules don't know")
+    mkdirSync(join(folder, 'src'))
+    for (const name of ['a.ts', 'a.tsx', 'a.css', 'a.svg'])
+      writeFileSync(join(folder, 'src', name), '')
+    expect(refuse()).toBe(0)
+    for (const name of [
+      'src/x.foo',
+      'src/x.TS',
+      'src/x.js',
+      'src/x',
+      'x.mts',
+      'x.cts',
+      'x.vue',
+    ]) {
+      writeFileSync(join(folder, name), '')
+      expect(refuse(), name).toBe(1)
+      rmSync(join(folder, name))
+    }
+    expect(refuse()).toBe(0)
+    symlinkSync('../x', join(folder, 'src', 'link.ts'))
+    expect(refuse()).toBe(1)
+  })
+
+  test('semgrep fails on a finding, and nothing makes it skip one', () => {
     const flags = step('semgrep.yml', 'Run Semgrep').code
     for (const flag of [
       '--error',
