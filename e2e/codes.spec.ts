@@ -34,6 +34,8 @@ async function replace(page: Page) {
   await form.getByLabel('Code from your old app').fill('123456')
   await form.getByRole('button', { name: 'Start' }).click()
   await expect(heading(page, 'Add Awareness to your app')).toBeFocused()
+  await expect(page.getByText('Open the new app')).toBeVisible()
+  await expect(page.getByText('The new app now lists')).toBeVisible()
 }
 
 async function makeBackup(page: Page, code = '123456') {
@@ -46,10 +48,20 @@ const states: Record<string, (page: Page) => Promise<void>> = {
   'not set up': async (page) => {
     await open(page, 'no-codes')
     await expect(heading(page, 'Set up codes')).toBeVisible()
+    // What a code is comes before anything else about it.
+    await expect(page.getByRole('main').locator('h1 + p')).toContainText(
+      'you’ll type a six-digit code from an authenticator app',
+    )
+    await expect(heading(page, 'What you need')).toBeVisible()
+    await expect(page.getByText('Bitwarden (with a paid plan)')).toBeVisible()
+    await expect(heading(page, 'The safest place')).toBeVisible()
   },
   scanning: async (page) => {
     await start(page)
-    await page.getByText('Type a key instead').click()
+    await expect(page.getByText('Open your authenticator app')).toBeVisible()
+    await expect(page.getByText('Your app now lists')).toBeVisible()
+    await expect(page.getByText('If nothing opens')).toBeVisible()
+    await page.getByText('Type a key instead', { exact: true }).click()
     await expect(page.getByText('JBSW Y3DP')).toBeVisible()
   },
   'backup codes': async (page) => {
@@ -121,12 +133,12 @@ test('a request leads to setting up codes, and approving works afterwards', asyn
     page.getByRole('img', { name: 'QR code for your authenticator app' }),
   ).toBeVisible()
   await expect(
-    page.getByRole('link', { name: 'Open in an app on this device' }),
+    page.getByRole('link', { name: 'open it from here' }),
   ).toHaveAttribute('href', /^otpauth:\/\/totp\/Awareness/)
   await finish(page)
   await expect(heading(page, 'Your codes are set up')).toBeFocused()
   await expect(listed(page)).toHaveCount(10)
-  await page.getByRole('link', { name: 'I’ve kept them' }).click()
+  await page.getByRole('link', { name: 'Done' }).click()
   await page.getByLabel('Code from your authenticator app').fill('123456')
   await button(page, 'Approve').click()
   await expect(heading(page, 'Approved Test request')).toBeFocused()
@@ -193,7 +205,7 @@ test('the QR code and the key say what the server sent', async ({ page }) => {
     )
     .join('')
   await expect(drawn.locator('path')).toHaveAttribute('d', path)
-  await page.getByText('Type a key instead').click()
+  await page.getByText('Type a key instead', { exact: true }).click()
   const shown = await page.getByText(/^JBSW /).textContent()
   expect(shown?.replaceAll(' ', '')).toBe(secret)
 })
@@ -213,7 +225,7 @@ test('one answer at a time, and a code is cleared after each try', async ({
   await button(page, 'Finish').click()
   await expect(box).toHaveValue('')
   await box.fill('111111')
-  await page.locator('form').evaluate((form: HTMLFormElement) => {
+  await page.locator('main form').evaluate((form: HTMLFormElement) => {
     form.requestSubmit()
     form.requestSubmit()
   })
@@ -413,6 +425,75 @@ test('five wrong codes stop it', async ({ page }) => {
   await expect(heading(page, 'Your codes')).toBeFocused()
 })
 
+test('says that older backup codes stop working only if there may be some', async ({
+  page,
+}) => {
+  await start(page)
+  await finish(page)
+  await expect(listed(page)).toHaveCount(10)
+  await expect(page.getByText('older backup codes')).toHaveCount(0)
+  for (const again of [
+    () => makeBackup(page),
+    async () => {
+      await replace(page)
+      await page.getByLabel('Code from the new app').fill('123456')
+      await button(page, 'Finish').click()
+    },
+  ]) {
+    await page.goto('/?codes')
+    await again()
+    await expect(listed(page)).toHaveCount(10)
+    await expect(
+      page.getByText('older backup codes no longer work'),
+    ).toBeVisible()
+  }
+})
+
+// A stand-in for the clipboard: not every browser lets a test read the real one.
+const clipboard = async (page: Page, works = true) => {
+  await page.addInitScript((allowed) => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async (text: string) => {
+          if (!allowed) throw new Error('refused')
+          document.documentElement.dataset.copied = text
+        },
+      },
+    })
+  }, works)
+  return () => page.evaluate(() => document.documentElement.dataset.copied)
+}
+
+test('the key and the backup codes can be copied', async ({ page }) => {
+  const copied = await clipboard(page)
+  await start(page)
+  await page.getByText('Type a key instead', { exact: true }).click()
+  await button(page, 'Copy key').click()
+  await expect(page.getByText('Copied', { exact: true })).toBeVisible()
+  expect(await copied()).toMatch(/^[A-Z2-7]{16,}$/)
+
+  await finish(page)
+  await expect(listed(page)).toHaveCount(10)
+  await expect(page.getByText('Your codes are already set up.')).toBeVisible()
+  await button(page, 'Copy backup codes').press('Enter')
+  await expect(page.getByText('Copied', { exact: true })).toBeVisible()
+  const lines = (await copied())!.split('\n')
+  expect(lines[0]).toMatch(
+    /^Backup codes for approving in Awareness \(localhost:\d+\)$/,
+  )
+  expect(lines.slice(-10)).toEqual(await listed(page).allTextContents())
+  await expect(page.getByText('Copied', { exact: true })).toHaveCount(0)
+})
+
+test('says so when copying doesn’t work', async ({ page }) => {
+  await clipboard(page, false)
+  await start(page)
+  await finish(page)
+  await button(page, 'Copy backup codes').click()
+  await expect(page.getByText('Couldn’t copy.')).toBeVisible()
+  await expect(listed(page)).toHaveCount(10)
+})
+
 test('printing leaves only the codes and what they’re for', async ({
   page,
 }) => {
@@ -420,9 +501,18 @@ test('printing leaves only the codes and what they’re for', async ({
   await finish(page)
   await expect(listed(page)).toHaveCount(10)
   await page.emulateMedia({ media: 'print' })
-  await expect(page.getByText('Awareness backup codes')).toBeVisible()
+  await expect(
+    heading(
+      page,
+      'Backup codes, for when you don’t have your authenticator app',
+    ),
+  ).toBeVisible()
+  await expect(
+    page.getByText(/For approving in Awareness \(localhost/),
+  ).toBeVisible()
   await expect(listed(page).first()).toBeVisible()
   await expect(button(page, 'Print')).toBeHidden()
+  await expect(button(page, 'Copy backup codes')).toBeHidden()
   await expect(heading(page, 'Your codes are set up')).toBeHidden()
   await expect(page.getByText('shown only this once')).toBeHidden()
   await expect(page.getByRole('banner')).toBeHidden()

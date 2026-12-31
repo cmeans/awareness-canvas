@@ -19,7 +19,7 @@ This page is the first piece of awareness-canvas.
 ## What you see
 
 ```
-  Awareness                                   Chris  ⚙
+  Awareness Approvals                         Chris  ⚙
 
   1 thing needs your approval
 
@@ -45,7 +45,7 @@ This page is the first piece of awareness-canvas.
   Earlier: 2 approved, 1 declined ▸
 ```
 
-With nothing waiting it says "Nothing needs your approval", and that's all.
+With nothing waiting it says "Nothing needs your approval", and that you're all caught up.
 
 A destructive request says so at the top, in words as well as color: **"Destructive: this can't be undone."** That covers anything that removes data for good, now or later, so turning on automatic removal counts. Other requests carry no label. They say what they allow and how to take it back.
 

@@ -16,7 +16,7 @@ import { Codes } from './Codes.tsx'
 import { Earlier } from './Earlier.tsx'
 import { Quote } from './Quote.tsx'
 import { RequestCard } from './RequestCard.tsx'
-import { button, card, link, mainButton } from './styles.ts'
+import { card, link, mainButton } from './styles.ts'
 import { when } from './when.ts'
 
 type Page =
@@ -95,6 +95,10 @@ export function App() {
 
   const waiting =
     page.at === 'ready' ? page.requests.filter(isWaiting).length : 0
+  // On the page, and too late to answer
+  const missed =
+    page.at === 'ready' &&
+    page.requests.some(({ state }) => state === 'expired' || state === 'gone')
   useEffect(() => {
     // Coming back to a page with nothing to do: see if there is now. With something waiting,
     // the person may be back from their authenticator app, so nothing may move.
@@ -185,11 +189,11 @@ export function App() {
       <Frame>
         <div className={card()}>
           <h1 ref={title} tabIndex={-1} className="text-2xl font-semibold">
-            {page.at === 'signed-out' ? 'Sign in' : 'You’ve been signed out'}
+            {page.at === 'signed-out' ? 'Welcome' : 'You’ve been signed out'}
           </h1>
           <p className="mt-2">
             {page.at === 'signed-out'
-              ? 'This is where you approve things your AI agents can’t do without you.'
+              ? 'Some things your AI agents can’t do without a yes from you. Sign in to go on.'
               : page.at === 'signed-out-later' && page.answering
                 ? 'Your last answer didn’t go through. Sign in again to give it.'
                 : 'Sign in again to go on.'}
@@ -210,7 +214,7 @@ export function App() {
     setPage({ at: 'signed-out-later', answering })
   if (codes) {
     return (
-      <Frame>
+      <Frame me={me}>
         <Codes
           me={me}
           onMe={changeMe}
@@ -221,7 +225,7 @@ export function App() {
     )
   }
   return (
-    <Frame>
+    <Frame me={me}>
       <h1 ref={title} tabIndex={-1} className="text-2xl font-semibold">
         {waiting === 0
           ? 'Nothing needs your approval'
@@ -229,6 +233,18 @@ export function App() {
             ? '1 thing needs your approval'
             : `${waiting}${hasMore ? ' or more' : ''} things need your approval`}
       </h1>
+      {waiting > 0 && (
+        <p className="mt-2">
+          Your AI agents can’t do {waiting === 1 ? 'this' : 'these'} without
+          you. It’s up to you.
+        </p>
+      )}
+      {waiting === 0 && !missing && !missed && (
+        <p className="mt-2">
+          You’re all caught up. When an agent needs a yes from you, you’ll find
+          it here.
+        </p>
+      )}
       {missing && (
         <p className="mt-2">
           The request in your link isn’t here. It may belong to another account.
@@ -255,30 +271,25 @@ export function App() {
         ))}
       </div>
       <Earlier onSignedOut={() => signedOut(false)} />
-      <footer className="mt-10 border-t border-line pt-5 text-sm text-quiet">
-        <p>
-          Did a message bring you here? The request number in it should match
-          the one on this page. You can always open this page yourself instead
-          of using a link. Before you type a code, check that the address in
-          your browser is the one you know.
-        </p>
-        <p className="mt-5">
-          Signed in as <Quote text={me.name} />.
-        </p>
-        <p className="mt-3">
+      <footer className="mt-10 border-t border-line pt-6 text-sm text-quiet">
+        <h2 className="text-base font-semibold text-text">Staying safe</h2>
+        <ul className="mt-2 list-disc space-y-1 pl-5">
+          <li>
+            Did a message bring you here? Its request number should match the
+            one on this page.
+          </li>
+          <li>
+            Before you type a code, check that the address in your browser is
+            the one you know.
+          </li>
+          <li>
+            You never need a link: you can always open this page yourself.
+          </li>
+        </ul>
+        <p className="mt-6">
           <a href="/?codes" className={link}>
             Codes and backup codes
           </a>
-        </p>
-        <form method="post" action="/site/signout" className="mt-3">
-          <button type="submit" className={button}>
-            Sign out
-          </button>
-        </form>
-        <p className="mt-3">
-          This signs you out of this site only. On a shared computer, also sign
-          out of the account you signed in with, or the next person may get
-          straight back in.
         </p>
       </footer>
     </Frame>
@@ -299,19 +310,45 @@ function refreshed(now: Page, next: Page): Page {
 
 const isWaiting = (request: ApprovalRequest) => request.state === 'waiting'
 
-function Frame({ children }: { children: ReactNode }) {
+/** What every page has around it. Signed in, it says as whom: some people have two accounts. */
+function Frame({ me, children }: { me?: Me; children: ReactNode }) {
   return (
     <div className="mx-auto max-w-2xl px-4 py-6">
-      <header className="mb-8 print:hidden">
+      <header className="mb-8 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 print:hidden">
         <a href="/" className="inline-flex items-center gap-3">
           <picture>
             <source srcSet={markDark} media="(prefers-color-scheme: dark)" />
             <img src={markLight} alt="" className="w-16" />
           </picture>
-          <span className="text-xl font-medium">Awareness</span>
+          <span className="text-xl font-medium">Awareness Approvals</span>
         </a>
+        {me && (
+          <div className="flex min-w-0 grow items-center justify-between gap-4 text-sm text-quiet sm:grow-0">
+            <p className="min-w-0">
+              Signed in as <Quote text={me.name} />
+            </p>
+            <form method="post" action="/site/signout" className="shrink-0">
+              <button
+                type="submit"
+                className={`${link} min-h-11`}
+                aria-describedby="this-site-only"
+              >
+                Sign out
+              </button>
+            </form>
+          </div>
+        )}
       </header>
       <main>{children}</main>
+      {me && (
+        <footer className="mt-6 text-sm text-quiet print:hidden">
+          <p id="this-site-only">
+            “Sign out” signs you out of this site only. On a shared computer,
+            also sign out of the account you signed in with, or the next person
+            may get straight back in.
+          </p>
+        </footer>
+      )}
     </div>
   )
 }

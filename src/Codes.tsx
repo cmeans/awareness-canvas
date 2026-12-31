@@ -19,6 +19,7 @@ import {
   setUpCodes,
 } from './api.ts'
 import { CodeField } from './CodeField.tsx'
+import { CopyButton } from './CopyButton.tsx'
 import { QrCode } from './QrCode.tsx'
 import { button, card, link, mainButton } from './styles.ts'
 import { when } from './when.ts'
@@ -29,7 +30,7 @@ type Step =
   | { at: 'scan'; setup: Setup; replacing: boolean }
   // The answer to the last step got lost, so the new app may or may not count.
   | { at: 'unsure'; replacing: boolean }
-  | { at: 'backup-codes'; codes: string[]; newApp: boolean }
+  | { at: 'backup-codes'; codes: string[]; newApp: boolean; first: boolean }
 
 type Props = {
   me: Me
@@ -86,26 +87,48 @@ export function Codes({ me, onMe, onSignedOut, onCheck }: Props) {
           Keep these backup codes now. They’re shown only this once.
         </p>
         <p className="mt-2 print:hidden">
-          Each one works once, in place of a code from your app: when your phone
-          is lost or broken, for example. Any older backup codes no longer work.
+          You’ll need one if your phone is lost or broken, for example.
+          {!step.first && ' Any older backup codes no longer work.'}
         </p>
         <div className={`${card()} mt-4`}>
-          <h2 className="font-semibold">Awareness backup codes</h2>
+          <h2 className="font-semibold">
+            Backup codes, for when you don’t have your authenticator app
+          </h2>
+          <p className="mt-1 text-sm">
+            Each one works once, in place of a six-digit code from the app.
+          </p>
           <ul className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-x-6 gap-y-1 font-mono text-lg">
             {step.codes.map((code) => (
               <li key={code}>{code}</li>
             ))}
           </ul>
-          <p className="mt-3 text-sm">
-            Awareness keeps what AI agents remember for you. These codes approve
-            things there that can’t be undone, at {window.location.origin}. They
-            work only together with signing in to the account.
+          <div className="-ml-3">
+            <CopyButton
+              name="Copy backup codes"
+              text={[
+                `Backup codes for approving in Awareness (${window.location.host})`,
+                'Each one works once, in place of a six-digit code from the authenticator app.',
+                '',
+                ...step.codes,
+              ].join('\n')}
+            />
+          </div>
+          <p className="mt-1 text-sm">
+            For approving in Awareness ({window.location.host}), which keeps
+            what AI agents remember for you. They work only together with
+            signing in to the account.
           </p>
         </div>
         <p className="mt-4 print:hidden">
           Print them, or keep them with your passwords. Keep them where someone
           you trust could find them if you can’t act yourself, and where your AI
           agents can’t read them.
+        </p>
+        <p className="mt-2 print:hidden">
+          {step.newApp
+            ? 'Your codes are already set up. '
+            : 'These already work. '}
+          Once you’ve kept the backup codes, you can leave this page.
         </p>
         <div className="mt-4 flex flex-wrap gap-3 print:hidden">
           <button
@@ -116,7 +139,7 @@ export function Codes({ me, onMe, onSignedOut, onCheck }: Props) {
             Print
           </button>
           <a href="/" className={`${mainButton()} inline-block`}>
-            I’ve kept them
+            Done
           </a>
         </div>
       </>
@@ -169,31 +192,48 @@ export function Codes({ me, onMe, onSignedOut, onCheck }: Props) {
       <>
         {heading('Add Awareness to your app')}
         <p className="mt-2">
-          Scan this with your authenticator app. If the app is on this device,
-          open it with the link instead.
-        </p>
-        <div className="mt-4">
-          <QrCode text={setup.uri} label="QR code for your authenticator app" />
-        </div>
-        <p className="mt-3">
+          Is the app on this device? Then{' '}
           <a href={setup.uri} className={link}>
-            Open in an app on this device
-          </a>
+            open it from here
+          </a>{' '}
+          and go on to step 3. If nothing opens, use “Type a key instead” in
+          step 2.
         </p>
-        <details className="mt-3">
-          <summary className={link}>Type a key instead</summary>
-          <p className="mt-2">
-            Choose “time-based”, if your app asks, and type this key:
-          </p>
-          <p className="mt-1 font-mono text-lg wrap-anywhere">
-            {setup.secret.replace(/(.{4})(?=.)/g, '$1 ')}
-          </p>
-        </details>
-        <p className="mt-3">
-          Don’t share the picture or the key. Anyone who has either can make
-          your codes.
-        </p>
-        <div className={`${card()} mt-5`}>
+        <ol className="mt-5 list-decimal space-y-6 pl-5">
+          <li>
+            Open {replacing ? 'the new app' : 'your authenticator app'} and add
+            an account. Look for a plus sign or “Scan a QR code”.
+          </li>
+          <li>
+            <p>Scan this picture with the app:</p>
+            <div className="mt-3">
+              <QrCode
+                text={setup.uri}
+                label="QR code for your authenticator app"
+              />
+            </div>
+            <details className="mt-3">
+              <summary className={link}>Type a key instead</summary>
+              <p className="mt-2">
+                Choose “time-based”, if your app asks, and type this key:
+              </p>
+              <p className="mt-1 font-mono text-lg wrap-anywhere">
+                {setup.secret.replace(/(.{4})(?=.)/g, '$1 ')}{' '}
+                <CopyButton name="Copy key" text={setup.secret} />
+              </p>
+            </details>
+            <p className="mt-3">
+              Don’t share the picture or the key. Anyone who has either can make
+              your codes.
+            </p>
+          </li>
+          <li>
+            {replacing ? 'The new' : 'Your'} app now lists Awareness with a
+            six-digit code, and a new one every 30 seconds. Type the one it
+            shows now:
+          </li>
+        </ol>
+        <div className={`${card()} mt-4`}>
           <CodeForm
             {...shared}
             label={replacing ? 'Code from the new app' : 'Code the app shows'}
@@ -201,7 +241,12 @@ export function Codes({ me, onMe, onSignedOut, onCheck }: Props) {
             onSubmit={async (code) => {
               const codes = await confirmCodes(code)
               onMe({ codesSetUp: true })
-              setStep({ at: 'backup-codes', codes, newApp: true })
+              setStep({
+                at: 'backup-codes',
+                codes,
+                newApp: true,
+                first: !replacing,
+              })
             }}
             onUnsure={() => setStep({ at: 'unsure', replacing })}
           />
@@ -227,12 +272,36 @@ export function Codes({ me, onMe, onSignedOut, onCheck }: Props) {
       <>
         {heading('Set up codes')}
         <p className="mt-2">
-          A code shows that it’s you approving, and not an AI agent. You need an
-          authenticator app, or a password app that makes six-digit codes.
+          When something needs your approval, you’ll type a six-digit code from
+          an authenticator app. Your AI agents don’t have that app, so they
+          can’t approve things for you.
         </p>
+        <h2 className="mt-5 font-semibold">What you need</h2>
+        <p className="mt-1">Any authenticator app will do, like:</p>
+        {/* Each one checked on its maker's own site, 2026-12-30 */}
+        <ul className="mt-2 list-disc space-y-1 pl-5">
+          <li>
+            <b>Android and iPhone:</b> Google Authenticator, Microsoft
+            Authenticator or 2FAS Auth
+          </li>
+          <li>
+            <b>iPhone, iPad and Mac:</b> Passwords, Apple’s own app
+          </li>
+          <li>
+            <b>Phones and computers:</b> Ente Auth
+          </li>
+          <li>
+            <b>Password managers that can make codes:</b> 1Password, Bitwarden
+            (with a paid plan) or KeePassXC
+          </li>
+        </ul>
         <p className="mt-2">
-          An app on your phone is best. An agent that can read the app, or an
-          unlocked password file on your computer, could make codes too.
+          On the next screen, you’ll add Awareness to the app.
+        </p>
+        <h2 className="mt-5 font-semibold">The safest place</h2>
+        <p className="mt-1">
+          An app on your phone. If the codes are on the same computer as your AI
+          agents, an agent might be able to get at them.
         </p>
         <div className="mt-5">
           <CodeForm
@@ -251,7 +320,9 @@ export function Codes({ me, onMe, onSignedOut, onCheck }: Props) {
   return (
     <>
       {heading('Your codes')}
-      <p className="mt-2">Codes from an authenticator app are set up.</p>
+      <p className="mt-2">
+        You approve with codes from your authenticator app.
+      </p>
       {me.lockedUntil !== null && (
         <p role="alert" className={`${card(true)} mt-4`}>
           There were five wrong codes in a row, so codes don’t work until{' '}
@@ -274,6 +345,7 @@ export function Codes({ me, onMe, onSignedOut, onCheck }: Props) {
                   at: 'backup-codes',
                   codes: await newBackupCodes(code),
                   newApp: false,
+                  first: false,
                 })
               }
               unsure="No clear answer came back. Your old backup codes may have stopped working, so make new ones again with a new code."
