@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 Chris Means
-# From cmeans/mcp-awareness, except how the PR is found, which is cmeans/mcp-synology's.
+# From cmeans/mcp-awareness, except the permissions, and how the PR is found, which is
+# cmeans/mcp-synology's.
 
 name: PR Label Automation (CI)
 

@@ -267,15 +267,12 @@ describe('pr-labels.yml', () => {
     expect(push(start)).toMatchObject({ ok: false, labels: ['Awaiting CI'] })
   })
 
+  const devDoneRun = (start: Partial<World>) =>
+    run(step('pr-labels.yml', 'Transition after Dev Active removed'), start, {
+      'github.event.pull_request.head.sha': 'new',
+    })
   const devDone = (labels: string[], runs: World['runs']) =>
-    run(
-      step('pr-labels.yml', 'Transition after Dev Active removed'),
-      { labels, runs },
-      {
-        'github.event.pull_request.head.sha': 'new',
-        [labelsInEvent]: JSON.stringify(labels),
-      },
-    ).labels
+    devDoneRun({ labels, runs }).labels
 
   test.each([
     ['success', 'new', ['Ready for QA']],
@@ -308,7 +305,7 @@ describe('pr-labels.yml', () => {
     expect(devDone(['Awaiting CI'], runs)).toEqual(['Awaiting CI'])
   })
 
-  test.each(['QA Active', 'Ready for QA Signoff', 'QA Approved'])(
+  test.each(['QA Active', 'Ready for QA Signoff', 'QA Approved', 'QA Failed'])(
     'Dev Active comes off next to %s: nothing changes',
     (label) => {
       for (const conclusion of ['success', null]) {
@@ -317,6 +314,24 @@ describe('pr-labels.yml', () => {
       }
     },
   )
+
+  test('Dev Active comes off, and a newer commit arrives: nothing changes', () => {
+    const labels = ['Awaiting CI']
+    const runs = [{ head_sha: 'new', conclusion: 'success' }]
+    expect(devDoneRun({ head: 'newer', labels, runs })).toMatchObject({
+      ok: true,
+      labels,
+    })
+  })
+
+  test('Dev Active comes off, and the PR can’t be read: changes nothing, and fails', () => {
+    const labels = ['Awaiting CI']
+    const runs = [{ head_sha: 'new', conclusion: 'success' }]
+    expect(devDoneRun({ labels, runs, failures: { read: 1 } })).toMatchObject({
+      ok: false,
+      labels,
+    })
+  })
 
   test.each([
     ['Ready for QA', ['Awaiting CI', 'CI Failed'], []],
@@ -496,7 +511,7 @@ test('each job has the permissions we chose, and no others', () => {
   expect(permissions('pr-labels.yml')).toEqual({
     all: ['pull-requests: write'],
     'on-push': ['pull-requests: write', 'contents: read', 'statuses: write'],
-    'on-unlabel': ['pull-requests: write', 'actions: read'],
+    'on-unlabel': ['pull-requests: write', 'contents: read', 'actions: read'],
   })
   expect(permissions('pr-labels-ci.yml')).toEqual({
     all: ['pull-requests: write'],

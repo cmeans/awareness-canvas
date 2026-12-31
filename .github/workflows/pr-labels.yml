@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 Chris Means
-# From cmeans/mcp-awareness, except on-push, which is cmeans/mcp-synology's, and two fixes in
-# on-unlabel: the newest CI run counts even while it runs, and a review in progress is left alone.
+# From cmeans/mcp-awareness, except the permissions, on-push (which is cmeans/mcp-synology's),
+# and on-unlabel, which reads the PR as it is now, counts the newest CI run even while it runs,
+# and leaves a review alone.
 
 name: PR Label Automation
 
@@ -138,9 +139,9 @@ jobs:
             exit 1
           fi
 
-  # When Dev Active is removed manually, check if CI already passed.
-  # If yes, promote straight to Ready for QA. If no, Awaiting CI is
-  # already present and on-ci-pass will promote when CI completes.
+  # When Dev Active is removed manually: a review in progress, or a failed one, is left alone.
+  # Otherwise it's Ready for QA if the newest CI run passed, and Awaiting CI if not
+  # (on-ci-pass then promotes it when CI completes).
   on-unlabel:
     if: >-
       github.event.action == 'unlabeled'
@@ -148,18 +149,28 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       pull-requests: write
+      contents: read
       actions: read # the newest CI run, below
     steps:
       - name: Transition after Dev Active removed
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
           PR: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          # As in pr-labels-ci.yml: a review in progress isn't disturbed.
-          for QA_STATE in "QA Active" "Ready for QA Signoff" "QA Approved"; do
+          set -eu
+          # Read now, not from the event, as on-push does: a push or a label since then counts.
+          INFO=$(gh pr view "$PR" --repo "$REPO" --json headRefOid,labels \
+            --jq '[.headRefOid, ([.labels[].name] | tojson)] | @tsv')
+          PR_LABELS=${INFO#*$'\t'}
+          if [ "${INFO%%$'\t'*}" != "$HEAD_SHA" ]; then
+            echo "A newer commit was pushed — on-push and its CI run set the labels"
+            exit 0
+          fi
+
+          # A review in progress, or one that failed, isn't disturbed.
+          for QA_STATE in "QA Active" "Ready for QA Signoff" "QA Approved" "QA Failed"; do
             if echo "$PR_LABELS" | grep -q "\"$QA_STATE\""; then
               echo "$QA_STATE present — leaving the labels alone"
               exit 0
@@ -195,7 +206,7 @@ jobs:
             fi
             gh pr edit "$PR" --repo "$REPO" --add-label "Ready for QA"
           else
-            # CI hasn't passed — Awaiting CI should already be present
+            # CI hasn't passed. Adding Dev Active took Awaiting CI off: put it back.
             if ! echo "$PR_LABELS" | grep -q '"Awaiting CI"'; then
               gh pr edit "$PR" --repo "$REPO" --add-label "Awaiting CI"
             fi
