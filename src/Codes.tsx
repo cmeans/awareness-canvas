@@ -168,32 +168,48 @@ export function Codes({ me, onMe, onSignedOut, onCheck }: Props) {
     return (
       <>
         {heading('Add Awareness to your app')}
-        <p className="mt-2">
-          Scan this with your authenticator app. If the app is on this device,
-          open it with the link instead.
-        </p>
-        <div className="mt-4">
-          <QrCode text={setup.uri} label="QR code for your authenticator app" />
-        </div>
-        <p className="mt-3">
-          <a href={setup.uri} className={link}>
-            Open in an app on this device
-          </a>
-        </p>
-        <details className="mt-3">
-          <summary className={link}>Type a key instead</summary>
-          <p className="mt-2">
-            Choose “time-based”, if your app asks, and type this key:
-          </p>
-          <p className="mt-1 font-mono text-lg wrap-anywhere">
-            {setup.secret.replace(/(.{4})(?=.)/g, '$1 ')}
-          </p>
-        </details>
-        <p className="mt-3">
-          Don’t share the picture or the key. Anyone who has either can make
-          your codes.
-        </p>
-        <div className={`${card()} mt-5`}>
+        <ol className="mt-3 list-decimal space-y-6 pl-5">
+          <li>
+            Open {replacing ? 'the new app' : 'your authenticator app'} and add
+            an account. Look for a plus sign or “Scan a QR code”.
+          </li>
+          <li>
+            <p>Scan this picture with the app:</p>
+            <div className="mt-3">
+              <QrCode
+                text={setup.uri}
+                label="QR code for your authenticator app"
+              />
+            </div>
+            <p className="mt-3">
+              Is the app on this device? Use this link instead of scanning:
+            </p>
+            <p className="mt-1">
+              <a href={setup.uri} className={link}>
+                Open in an app on this device
+              </a>
+            </p>
+            <details className="mt-3">
+              <summary className={link}>Type a key instead</summary>
+              <p className="mt-2">
+                Choose “time-based”, if your app asks, and type this key:
+              </p>
+              <p className="mt-1 font-mono text-lg wrap-anywhere">
+                {setup.secret.replace(/(.{4})(?=.)/g, '$1 ')}
+              </p>
+            </details>
+            <p className="mt-3">
+              Don’t share the picture or the key. Anyone who has either can make
+              your codes.
+            </p>
+          </li>
+          <li>
+            {replacing ? 'The new' : 'Your'} app now lists Awareness with a
+            six-digit code, and a new one every 30 seconds. Type the one it
+            shows now:
+          </li>
+        </ol>
+        <div className={`${card()} mt-4`}>
           <CodeForm
             {...shared}
             label={replacing ? 'Code from the new app' : 'Code the app shows'}
@@ -227,13 +243,21 @@ export function Codes({ me, onMe, onSignedOut, onCheck }: Props) {
       <>
         {heading('Set up codes')}
         <p className="mt-2">
-          Once this is done, you can approve. A code shows that it’s you
-          approving, and not an AI agent. You need an authenticator app, or a
-          password app that makes six-digit codes.
+          When something needs your approval, you’ll type a six-digit code from
+          an app. Your AI agents don’t have that app, so they can’t approve
+          things for you.
         </p>
-        <p className="mt-2">
-          An app on your phone is best. An agent that can read the app, or an
-          unlocked password file on your computer, could make codes too.
+        <h2 className="mt-5 font-semibold">What you need</h2>
+        <p className="mt-1">
+          An authenticator app, such as Google Authenticator, Microsoft
+          Authenticator or Aegis. Some password managers can make these codes
+          too, but not all: look for “one-time codes” or “TOTP” in yours. On the
+          next screen, you’ll add Awareness to the app.
+        </p>
+        <h2 className="mt-5 font-semibold">The safest place</h2>
+        <p className="mt-1">
+          An app on your phone. If the codes are on the same computer as your AI
+          agents, an agent might be able to get at them.
         </p>
         <div className="mt-5">
           <CodeForm

@@ -34,6 +34,8 @@ async function replace(page: Page) {
   await form.getByLabel('Code from your old app').fill('123456')
   await form.getByRole('button', { name: 'Start' }).click()
   await expect(heading(page, 'Add Awareness to your app')).toBeFocused()
+  await expect(page.getByText('Open the new app')).toBeVisible()
+  await expect(page.getByText('The new app now lists')).toBeVisible()
 }
 
 async function makeBackup(page: Page, code = '123456') {
@@ -46,6 +48,11 @@ const states: Record<string, (page: Page) => Promise<void>> = {
   'not set up': async (page) => {
     await open(page, 'no-codes')
     await expect(heading(page, 'Set up codes')).toBeVisible()
+    // What a code is comes before anything else about it.
+    await expect(page.getByRole('main').locator('h1 + p')).toContainText(
+      'you’ll type a six-digit code from an app',
+    )
+    await expect(heading(page, 'What you need')).toBeVisible()
   },
   scanning: async (page) => {
     await start(page)
