@@ -72,9 +72,9 @@ export function DataTable<Row>({
   useEffect(() => {
     if (loadingMore || !before.current) return
     const old = before.current
+    before.current = null
     const first = shown.findIndex((row) => !old.has(id(row)))
     if (first === -1) return
-    before.current = null
     // The button went away with the last ones, and the focus must not go with it.
     if (document.activeElement === document.body)
       all.current

@@ -20,6 +20,7 @@ function Table({
   onMore?: () => void
   list?: boolean
   total?: number
+  loadingMore?: boolean
 }) {
   const [view, setView] = useState(plainView)
   return (
@@ -137,4 +138,18 @@ test('as a list: sorts, opens a row, and shows what’s hidden', () => {
   fireEvent.click(first as HTMLElement)
   expect(first?.getAttribute('aria-expanded')).toBe('true')
   expect(screen.getByText('All about b')).toBeTruthy()
+})
+
+test('the focus goes to new rows only right after they were asked for', () => {
+  const more = { id: 'z', goal: 'One more', due: null, urgency: 'low' }
+  const ask = (loadingMore: boolean, rows = some) => (
+    <Table onMore={() => undefined} loadingMore={loadingMore} rows={rows} />
+  )
+  const { rerender } = render(ask(false))
+  fireEvent.click(screen.getByRole('button', { name: 'Load more' }))
+  rerender(ask(true))
+  // It failed, and much later a refresh brings a new one.
+  rerender(ask(false))
+  rerender(ask(false, [...some, more]))
+  expect(document.activeElement).toBe(document.body)
 })

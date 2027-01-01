@@ -679,4 +679,63 @@ test.describe('windows', () => {
       .toBe(true)
     expect(asked.filter((url) => url.includes('/site/alerts'))).toEqual([])
   })
+
+  test('a drag that’s taken back isn’t saved by what loads meanwhile', async ({
+    page,
+  }) => {
+    let answer = () => {}
+    const held = new Promise<void>((resolve) => (answer = resolve))
+    await page.route(/\/site\/activity/, async (route) => {
+      await held
+      await route.continue()
+    })
+    await page.goto('/site/fake?scenario=one')
+    await page.goto('/?dashboard')
+    await expect(panel(page, 'Reminders')).toContainText('4 shown')
+    const first = saving(page)
+    await press(page, 'Close Alerts')
+    await first
+    const all = saves(page)
+    const was = await box(page, 'reminders')
+    await page.mouse.move(was.x + 150, was.y + 20)
+    await page.mouse.down()
+    await page.mouse.move(was.x + 400, was.y + 20, { steps: 5 })
+    const second = saving(page)
+    answer()
+    await expect(panel(page, 'Agent activity')).toContainText('6 shown')
+    await page.keyboard.press('Escape')
+    await page.mouse.up()
+    expect(await box(page, 'reminders')).toEqual(was)
+    await second
+    const { reminders } = all[0]!.layout.wins as {
+      reminders: { rect: { x: number } }
+    }
+    const canvas = await page.locator('[data-canvas]').boundingBox()
+    expect(reminders.rect.x).toBeCloseTo(was.x - (canvas?.x ?? 0), 0)
+  })
+
+  test('windows saved before they had their size still get it', async ({
+    page,
+  }) => {
+    await open(page, 'dashboard-many')
+    const fresh = await Promise.all(
+      ['reminders', 'activity'].map((id) => box(page, id)),
+    )
+    await page.goto('/site/fake?scenario=dashboard-many')
+    await page.route(/\/site\/(reminders|activity)/, () => {})
+    await page.goto('/?dashboard')
+    const saved = saving(page)
+    await page.getByText('Scroll', { exact: true }).click()
+    await page.getByText('Keep windows inside').click()
+    await (await saved).response()
+    await page.unroute(/\/site\/(reminders|activity)/)
+    await page.reload()
+    await expect(panel(page, 'Reminders')).toContainText('100 shown')
+    await expect(panel(page, 'Agent activity')).toContainText('100 shown')
+    await expect
+      .poll(() =>
+        Promise.all(['reminders', 'activity'].map((id) => box(page, id))),
+      )
+      .toEqual(fresh)
+  })
 })

@@ -321,7 +321,8 @@ export function change(desk: Desk, action: Action): Desk {
   // By pointer, a drag counts once it's let go.
   const still =
     (action.do === 'drag' && action.pointer !== undefined) ||
-    (action.do === 'cancel' && desk.dragging) ||
+    (action.do === 'cancel' &&
+      (desk.dragging || desk.wins[action.id] === action.was)) ||
     // A size from the contents, before the person did anything
     (action.do === 'fit' && (action.h === null || desk.edits === 0))
   return next === desk || passing.has(action.do) || still
@@ -527,7 +528,7 @@ function changed(desk: Desk, action: Action): Desk {
       for (const [id, win] of Object.entries(wins)) {
         const saved = Object.hasOwn(layout.wins, id) && layout.wins[id]
         if (saved)
-          next[id] = { ...win, ...saved, fits: saved.fits ? 'again' : false }
+          next[id] = { ...win, ...saved, fits: saved.fits ? 'new' : false }
       }
       // Only panels the page has. One that's new since then comes in front.
       const known = layout.order.filter((id) => Object.hasOwn(wins, id))

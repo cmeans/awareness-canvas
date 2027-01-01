@@ -96,5 +96,5 @@ test('a window that wasn’t sized yet still is, when it comes back', () => {
     change,
     empty,
   )
-  expect(back.wins.a?.fits).toBe('again')
+  expect(back.wins.a?.fits).toBe('new')
 })

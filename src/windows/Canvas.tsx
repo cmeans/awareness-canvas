@@ -63,7 +63,8 @@ export function Canvas({
   const told = useRef(0)
   const { edits } = desk
   useEffect(() => {
-    if (edits === told.current) return
+    // A window on its way may still be taken back.
+    if (edits === told.current || desk.dragging) return
     told.current = edits
     onLayout?.(toLayout(desk))
   }, [edits, desk, onLayout])

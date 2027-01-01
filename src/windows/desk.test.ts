@@ -231,3 +231,8 @@ test('says where a window moved by keyboard is, and when it can’t go further',
     /wide and \d+ high, 12 from the left and 12 from the top/,
   )
 })
+
+test('opening the arrow keys and leaving them again isn’t a change', () => {
+  const was = win(one, 'a')
+  expect(after(one, { do: 'cancel', id: 'a', was }).edits).toBe(0)
+})
