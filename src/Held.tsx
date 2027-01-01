@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 Chris Means
-import { type RefObject, useEffect, useRef } from 'react'
+import { type RefObject, useContext, useEffect, useRef } from 'react'
+import { Folded } from './Folded.ts'
 import { button as buttonStyle } from './styles.ts'
 
 /** Says that a change waits for the server, and can stop it. */
@@ -12,6 +13,7 @@ export function Held({
   button: RefObject<HTMLButtonElement | null>
   onStop: () => void
 }) {
+  const folded = useContext(Folded)
   const latest = useRef(onStop)
   useEffect(() => {
     latest.current = onStop
@@ -20,13 +22,13 @@ export function Held({
     // Folded away, it can't be seen or stopped, so it isn't sent either.
     const around = button.current?.closest('details')
     const fold = () => {
-      if (around?.open === false) latest.current()
+      if (folded || around?.open === false) latest.current()
     }
     // It may have been folded before this was shown.
     fold()
     around?.addEventListener('toggle', fold)
     return () => around?.removeEventListener('toggle', fold)
-  }, [button])
+  }, [button, folded])
   return (
     <div className="mt-4">
       <p role="alert">

@@ -24,6 +24,7 @@ import {
 } from './api.ts'
 import { CodeForm } from './CodeForm.tsx'
 import { CopyButton } from './CopyButton.tsx'
+import { Folded } from './Folded.ts'
 import { mayTakeFocus } from './focus.ts'
 import { Quote } from './Quote.tsx'
 import { button, card, link, mainButton } from './styles.ts'
@@ -69,6 +70,8 @@ export function Agents({ me, onMe, onSignedOut }: Props) {
   } | null>(null)
   /** What just happened to an agent, shown with it */
   const [news, setNews] = useState<(News & { id: string }) | null>(null)
+  /** The agents whose keys and settings show */
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
   const sendingRef = useRef(false)
   const [busy, setBusy] = useState(false)
   const title = useRef<HTMLHeadingElement>(null)
@@ -148,7 +151,7 @@ export function Agents({ me, onMe, onSignedOut }: Props) {
   if (made) {
     const address = typeof list === 'string' ? null : list.address
     return (
-      <>
+      <div className="max-w-2xl">
         {heading(
           <>
             The new key for <Quote text={made.agent} />
@@ -193,15 +196,31 @@ export function Agents({ me, onMe, onSignedOut }: Props) {
         >
           Done
         </button>
-      </>
+      </div>
     )
   }
 
+  // An older server doesn't count them.
+  const counted =
+    typeof list !== 'string' &&
+    list.agents.some((agent) => agent.changes !== null)
   const shared = {
     sendingRef,
     busy,
     onBusy: setBusy,
     onSignedOut: () => onSignedOut(true),
+  }
+  const unfold = (id: string, show = true) =>
+    setOpen((now) => {
+      const next = new Set(now)
+      if (show) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  const tell = (id: string, now: News) => {
+    setNews({ id, ...now })
+    // It's said in there.
+    unfold(id)
   }
   const changeAgents = (to: (agents: Agent[]) => Agent[]) => {
     changes.current += 1
@@ -217,13 +236,13 @@ export function Agents({ me, onMe, onSignedOut }: Props) {
   return (
     <>
       {heading('Agents and their keys')}
-      <p className="mt-2">
+      <p className="mt-2 max-w-2xl">
         <b>Give each agent its own key.</b> Awareness then knows which one did
         what, and you can stop one without stopping the others. If you run
         several Claude Code agents, add each one here, for example dev-website
         and qa-website.
       </p>
-      <p className="mt-2">
+      <p className="mt-2 max-w-2xl">
         An app can also connect without a key, by signing in as you. Awareness
         then sees only the app: agents that share it look like one.
       </p>
@@ -260,31 +279,6 @@ export function Agents({ me, onMe, onSignedOut }: Props) {
       )}
       {typeof list !== 'string' && (
         <>
-          <div className="mt-5 grid gap-5">
-            {list.agents.length === 0 && <p>You have no agents here yet.</p>}
-            {list.agents.map((agent) => (
-              <AgentCard
-                key={agent.id}
-                agent={agent}
-                me={me}
-                onMe={onMe}
-                shared={shared}
-                news={news?.id === agent.id ? news : null}
-                onNews={(now) => setNews({ id: agent.id, ...now })}
-                onChange={(to) => changeAgent(agent.id, to)}
-                onReload={load}
-                onMade={(key, entry) => {
-                  // In the list right away, so it can be canceled whatever happens next
-                  changeAgent(agent.id, (now) => ({
-                    ...now,
-                    keys: [entry, ...now.keys],
-                  }))
-                  setNews(null)
-                  setMade({ agent: agent.name, key, entry })
-                }}
-              />
-            ))}
-          </div>
           <AddAgent
             shared={shared}
             onAdded={(agent, takeFocus) => {
@@ -293,14 +287,68 @@ export function Agents({ me, onMe, onSignedOut }: Props) {
                   a.name < b.name ? -1 : 1,
                 ),
               )
-              setNews({
-                id: agent.id,
+              tell(agent.id, {
                 text: 'Added. Now make a key for it.',
                 takeFocus,
               })
             }}
             onReload={load}
           />
+          {list.agents.length === 0 ? (
+            <p className="mt-5">You have no agents here yet.</p>
+          ) : (
+            <table className="mt-5 w-full border-separate border-spacing-0 rounded-2xl border border-line bg-surface text-left shadow-sm">
+              <caption className="mb-2 text-left text-xl font-semibold">
+                Your agents
+              </caption>
+              <thead className="text-sm text-quiet">
+                <tr>
+                  <th scope="col" className={cell}>
+                    Agent
+                  </th>
+                  <th scope="col" className={cell}>
+                    Last active
+                  </th>
+                  {counted && (
+                    <th scope="col" className={wideCell}>
+                      Entries, last 30 days
+                    </th>
+                  )}
+                  <th scope="col" className={wideCell}>
+                    Working keys
+                  </th>
+                  <th scope="col" className={cell}>
+                    <span className="sr-only">Keys and settings</span>
+                  </th>
+                </tr>
+              </thead>
+              {list.agents.map((agent) => (
+                <AgentRow
+                  key={agent.id}
+                  agent={agent}
+                  counted={counted}
+                  open={open.has(agent.id)}
+                  onOpen={(show) => unfold(agent.id, show)}
+                  me={me}
+                  onMe={onMe}
+                  shared={shared}
+                  news={news?.id === agent.id ? news : null}
+                  onNews={(now) => tell(agent.id, now)}
+                  onChange={(to) => changeAgent(agent.id, to)}
+                  onReload={load}
+                  onMade={(key, entry) => {
+                    // In the list right away, so it can be canceled whatever happens next
+                    changeAgent(agent.id, (now) => ({
+                      ...now,
+                      keys: [entry, ...now.keys],
+                    }))
+                    setNews(null)
+                    setMade({ agent: agent.name, key, entry })
+                  }}
+                />
+              ))}
+            </table>
+          )}
         </>
       )}
       <Back />
@@ -395,8 +443,16 @@ function Back() {
   )
 }
 
-type CardProps = {
+const cell = 'px-3 py-3 first:pl-4 last:pr-4 sm:first:pl-5 sm:last:pr-5'
+/** Left out on a phone: it's with the keys and settings too. */
+const wideCell = `${cell} max-sm:hidden`
+
+type RowProps = {
   agent: Agent
+  /** Whether the server counts what agents change */
+  counted: boolean
+  open: boolean
+  onOpen: (open: boolean) => void
   me: Me
   onMe: (changes: Partial<Me>) => void
   shared: Shared
@@ -408,8 +464,12 @@ type CardProps = {
   onMade: (key: string, entry: Key) => void
 }
 
-function AgentCard({
+/** An agent in the table, and below it its keys and settings */
+function AgentRow({
   agent,
+  counted,
+  open,
+  onOpen,
   me,
   onMe,
   shared,
@@ -418,7 +478,7 @@ function AgentCard({
   onChange,
   onReload,
   onMade,
-}: CardProps) {
+}: RowProps) {
   const id = useId()
   const [days, setDays] = useState(90)
   const title = useRef<HTMLHeadingElement>(null)
@@ -441,6 +501,7 @@ function AgentCard({
   }
 
   const off = agent.disabled !== null
+  const last = lastActive(agent)
   const works = (key: Key) => key.state === 'working'
   const working = agent.keys.filter(works)
   const earlier = agent.keys.filter((key) => !works(key))
@@ -460,189 +521,275 @@ function AgentCard({
     )
 
   return (
-    <section ref={section} className={card()} aria-labelledby={`${id}-name`}>
-      <h2
-        id={`${id}-name`}
-        ref={title}
-        tabIndex={-1}
-        className="text-xl font-semibold"
-      >
-        <Quote text={agent.name} />
-      </h2>
-      <output className="block font-medium not-empty:mt-1">{news?.text}</output>
-      <p className="mt-1">
-        {kinds[agent.kind] ?? 'Agent'}
-        {agent.disabled !== null && (
-          <>
-            .{' '}
-            <b>
-              Turned off {when(agent.disabled)}: none of its keys work until you
-              turn it on
-            </b>
-          </>
+    <tbody>
+      <tr className="align-top *:border-t *:border-line">
+        <th scope="row" className={`${cell} font-normal`}>
+          <h3
+            id={`${id}-name`}
+            ref={title}
+            tabIndex={-1}
+            className="font-semibold"
+          >
+            <Quote text={agent.name} />
+          </h3>
+          <p className="text-sm text-quiet">{kinds[agent.kind] ?? 'Agent'}</p>
+          {off && <p className="text-sm font-semibold">Turned off</p>}
+        </th>
+        <td className={cell}>{last === undefined ? 'Never' : when(last)}</td>
+        {counted && (
+          <td className={wideCell}>
+            {agent.changes ? inWords(agent.changes) : 'Not known'}
+          </td>
         )}
-        . <Activity agent={agent} />
-      </p>
-
-      <h3 className="mt-4 font-semibold">Keys</h3>
-      {working.length === 0 && <p className="mt-1">No working keys.</p>}
-      <ul className="divide-y divide-line">
-        {working.map((key) => (
-          <li key={key.id} className="py-3">
-            <p>
-              <span className="font-mono text-[0.9em]">{key.id}</span>:{' '}
-              {key.lastUsed === null
-                ? 'never used'
-                : `last used ${when(key.lastUsed)}`}
-            </p>
-            <p className="text-sm text-quiet">
-              Made {when(key.created)}. Ends {when(key.expires)}.
-            </p>
-            <details>
-              <summary className={`${link} py-1`}>
-                Cancel key <span className="sr-only">{key.id}</span>
-              </summary>
-              <p className="mt-1">
-                Whatever uses it stops working at once. This can’t be undone.
+        <td className={wideCell}>
+          {off ? 'None while it’s off' : working.length || 'None'}
+        </td>
+        <td className={`${cell} text-right`}>
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={`${id}-more`}
+            className={`${link} -my-2.5 min-h-11 whitespace-nowrap`}
+            onClick={() => onOpen(!open)}
+          >
+            Manage{' '}
+            <span className="sr-only">
+              <Quote text={agent.name} />
+            </span>
+            <span aria-hidden="true" className="inline-block no-underline">
+              {open ? '▴' : '▾'}
+            </span>
+          </button>
+        </td>
+      </tr>
+      <tr id={`${id}-more`} hidden={!open}>
+        <td colSpan={counted ? 5 : 4} className="px-4 pb-5 sm:px-5">
+          <Folded value={!open}>
+            <section
+              ref={section}
+              className="border-l-4 border-accent pl-4"
+              aria-labelledby={`${id}-name`}
+            >
+              <output className="block font-medium not-empty:mb-2">
+                {news?.text}
+              </output>
+              <p>
+                {agent.disabled !== null && (
+                  <>
+                    <b>
+                      Turned off {when(agent.disabled)}: none of its keys work
+                      until you turn it on
+                    </b>
+                    .{' '}
+                  </>
+                )}
+                <Activity agent={agent} />
               </p>
-              <Action
-                shared={shared}
-                action="Cancel this key"
-                destructive
-                onRun={async () => {
-                  const after = await cancelKey(key.id)
-                  onChange((now) => ({
-                    ...now,
-                    keys: now.keys.map((one) =>
-                      one.id === after.id ? after : one,
-                    ),
-                  }))
-                  onNews('The key is canceled.')
-                }}
-              />
-            </details>
-          </li>
-        ))}
-      </ul>
-      {earlier.length > 0 && (
-        <details className="mt-1">
-          <summary className="cursor-pointer py-1 font-medium">
-            Earlier keys ({earlier.length})
-          </summary>
-          <ul className="space-y-1 text-sm text-quiet">
-            {earlier.map((key) => (
-              <li key={key.id}>
-                <span className="font-mono">{key.id}</span>:{' '}
-                {key.state === 'canceled'
-                  ? `canceled${key.canceled ? ` ${when(key.canceled)}` : ''}`
-                  : `ended ${when(key.expires)}`}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
 
-      <div className="mt-3 border-t border-line pt-3">
-        {off ? (
-          <details key="on">
-            <summary className={`${link} py-1`}>Turn on</summary>
-            {withCode(
-              <>
-                <p className="mt-1 mb-3">
-                  Its keys work again, except those that were canceled or have
-                  ended.
-                </p>
-                <CodeForm
-                  {...codeForm}
-                  action="Turn it on"
-                  onSubmit={async (code) => {
-                    const after = await turnOn(agent.id, code)
-                    onChange(() => after)
-                    onNews('It’s on.')
-                  }}
-                  unsure="No clear answer came back. Try again with a new code."
-                />
-              </>,
-            )}
-          </details>
-        ) : (
-          <>
-            <details>
-              <summary className={`${link} py-1`}>Make a new key</summary>
-              {withCode(
-                <CodeForm
-                  {...codeForm}
-                  action="Make the key"
-                  onSubmit={async (code) => {
-                    try {
-                      const { key, entry } = await makeKey(agent.id, days, code)
-                      onMade(key, entry)
-                    } catch (error) {
-                      if (!(error instanceof Refused)) throw error
-                      if (error.code !== 'agent_off') throw error
-                      await onReload()
-                      onNews(
-                        'It was turned off meanwhile, so no key was made. Turn it on first.',
-                      )
-                    }
-                  }}
-                  onUnsure={async () =>
-                    onNews(
-                      (await onReload())
-                        ? 'No clear answer came back. If there’s a new key below, nobody has seen it: cancel it, then make another.'
-                        : 'No clear answer came back, and there may be a new key that nobody has seen. Load this page again and look for it before you make another.',
-                    )
-                  }
-                >
-                  <label
-                    htmlFor={`${id}-days`}
-                    className="mt-2 block font-medium"
-                  >
-                    How long it works
-                  </label>
-                  <select
-                    id={`${id}-days`}
-                    value={days}
-                    onChange={(event) => setDays(Number(event.target.value))}
-                    className={`${field} mb-4`}
-                  >
-                    <option value={30}>30 days</option>
-                    <option value={90}>90 days</option>
-                    <option value={365}>A year</option>
-                  </select>
-                </CodeForm>,
+              <h4 className="mt-4 font-semibold">Keys</h4>
+              {working.length === 0 && <p className="mt-1">No working keys.</p>}
+              <ul className="divide-y divide-line">
+                {working.map((key) => (
+                  <li key={key.id} className="py-3">
+                    <p>
+                      <span className="font-mono text-[0.9em]">{key.id}</span>:{' '}
+                      {key.lastUsed === null
+                        ? 'never used'
+                        : `last used ${when(key.lastUsed)}`}
+                    </p>
+                    <p className="text-sm text-quiet">
+                      Made {when(key.created)}. Ends {when(key.expires)}.
+                    </p>
+                    <details>
+                      <summary className={`${link} py-1`}>
+                        Cancel key <span className="sr-only">{key.id}</span>
+                      </summary>
+                      <p className="mt-1">
+                        Whatever uses it stops working at once. This can’t be
+                        undone.
+                      </p>
+                      <Action
+                        shared={shared}
+                        action="Cancel this key"
+                        destructive
+                        onRun={async () => {
+                          const after = await cancelKey(key.id)
+                          onChange((now) => ({
+                            ...now,
+                            keys: now.keys.map((one) =>
+                              one.id === after.id ? after : one,
+                            ),
+                          }))
+                          onNews('The key is canceled.')
+                        }}
+                      />
+                    </details>
+                  </li>
+                ))}
+              </ul>
+              {earlier.length > 0 && (
+                <details className="mt-1">
+                  <summary className="cursor-pointer py-1 font-medium">
+                    Earlier keys ({earlier.length})
+                  </summary>
+                  <ul className="space-y-1 text-sm text-quiet">
+                    {earlier.map((key) => (
+                      <li key={key.id}>
+                        <span className="font-mono">{key.id}</span>:{' '}
+                        {key.state === 'canceled'
+                          ? `canceled${key.canceled ? ` ${when(key.canceled)}` : ''}`
+                          : `ended ${when(key.expires)}`}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
               )}
-            </details>
-            <details key="off">
-              <summary className={`${link} py-1`}>Turn off</summary>
-              <p className="mt-1">
-                All its keys stop working at once. You can turn it on again with
-                a code.
-              </p>
-              <Action
-                shared={shared}
-                action="Turn it off"
-                onRun={async () => {
-                  const after = await turnOff(agent.id)
-                  onChange(() => after)
-                  onNews('It’s off.')
-                }}
-              />
-            </details>
-          </>
-        )}
-      </div>
-    </section>
+
+              <div className="mt-3 border-t border-line pt-3">
+                {off ? (
+                  <CodeDetails key="on" summary="Turn on">
+                    {withCode(
+                      <>
+                        <p className="mt-1 mb-3">
+                          Its keys work again, except those that were canceled
+                          or have ended.
+                        </p>
+                        <CodeForm
+                          {...codeForm}
+                          action="Turn it on"
+                          onSubmit={async (code) => {
+                            const after = await turnOn(agent.id, code)
+                            onChange(() => after)
+                            onNews('It’s on.')
+                          }}
+                          unsure="No clear answer came back. Try again with a new code."
+                        />
+                      </>,
+                    )}
+                  </CodeDetails>
+                ) : (
+                  <>
+                    <CodeDetails key="make" summary="Make a new key">
+                      {withCode(
+                        <CodeForm
+                          {...codeForm}
+                          action="Make the key"
+                          onSubmit={async (code) => {
+                            try {
+                              const { key, entry } = await makeKey(
+                                agent.id,
+                                days,
+                                code,
+                              )
+                              onMade(key, entry)
+                            } catch (error) {
+                              if (!(error instanceof Refused)) throw error
+                              if (error.code !== 'agent_off') throw error
+                              await onReload()
+                              onNews(
+                                'It was turned off meanwhile, so no key was made. Turn it on first.',
+                              )
+                            }
+                          }}
+                          onUnsure={async () =>
+                            onNews(
+                              (await onReload())
+                                ? 'No clear answer came back. If there’s a new key below, nobody has seen it: cancel it, then make another.'
+                                : 'No clear answer came back, and there may be a new key that nobody has seen. Load this page again and look for it before you make another.',
+                            )
+                          }
+                        >
+                          <label
+                            htmlFor={`${id}-days`}
+                            className="mt-2 block font-medium"
+                          >
+                            How long it works
+                          </label>
+                          <select
+                            id={`${id}-days`}
+                            value={days}
+                            onChange={(event) =>
+                              setDays(Number(event.target.value))
+                            }
+                            className={`${field} mb-4`}
+                          >
+                            <option value={30}>30 days</option>
+                            <option value={90}>90 days</option>
+                            <option value={365}>A year</option>
+                          </select>
+                        </CodeForm>,
+                      )}
+                    </CodeDetails>
+                    <details key="off">
+                      <summary className={`${link} py-1`}>Turn off</summary>
+                      <p className="mt-1">
+                        All its keys stop working at once. You can turn it on
+                        again with a code.
+                      </p>
+                      <Action
+                        shared={shared}
+                        action="Turn it off"
+                        onRun={async () => {
+                          const after = await turnOff(agent.id)
+                          onChange(() => after)
+                          onNews('It’s off.')
+                        }}
+                      />
+                    </details>
+                  </>
+                )}
+              </div>
+            </section>
+          </Folded>
+        </td>
+      </tr>
+    </tbody>
   )
 }
 
 const field =
   'mt-1 block w-full max-w-60 rounded-xl border border-quiet bg-page px-3 py-2'
 
-function Activity({ agent }: { agent: Agent }) {
-  const last = agent.keys
+/** Something that takes a code. Opening it puts the keyboard in the field for the code. */
+function CodeDetails({
+  summary,
+  children,
+}: {
+  summary: string
+  children: ReactNode
+}) {
+  return (
+    <details>
+      <summary
+        className={`${link} py-1`}
+        onClick={(event) => {
+          const details = event.currentTarget.parentElement
+          if (!(details instanceof HTMLDetailsElement)) return
+          // Opened here and now: a phone shows its keyboard only during the tap itself.
+          event.preventDefault()
+          details.open = !details.open
+          if (details.open) details.querySelector('input')?.focus()
+        }}
+      >
+        {summary}
+      </summary>
+      {children}
+    </details>
+  )
+}
+
+const lastActive = (agent: Agent) =>
+  agent.keys
     .flatMap(({ lastUsed }) => (lastUsed === null ? [] : [lastUsed]))
     .toSorted((a, b) => Date.parse(b) - Date.parse(a))[0]
+
+const inWords = ({ added, changed, deleted }: NonNullable<Agent['changes']>) =>
+  added + changed + deleted === 0
+    ? 'None'
+    : `${added} added, ${changed} changed, ${deleted} deleted`
+
+function Activity({ agent }: { agent: Agent }) {
+  const last = lastActive(agent)
   if (last === undefined) return 'Never used.'
   const { changes } = agent
   return (
@@ -651,7 +798,7 @@ function Activity({ agent }: { agent: Agent }) {
       {changes &&
         (changes.added + changes.changed + changes.deleted === 0
           ? ' It changed nothing in the last 30 days.'
-          : ` Entries in the last 30 days: ${changes.added} added, ${changes.changed} changed, ${changes.deleted} deleted.`)}
+          : ` Entries in the last 30 days: ${inWords(changes)}.`)}
     </>
   )
 }
@@ -729,7 +876,6 @@ function AddAgent({
       <form
         ref={form}
         noValidate
-        className="mt-2"
         onSubmit={(event) => {
           event.preventDefault()
           const typed = name.trim()
@@ -761,46 +907,59 @@ function AddAgent({
           )
         }}
       >
-        <label htmlFor={`${id}-name`} className="block font-medium">
-          Name
-        </label>
         <p id={`${id}-hint`} className="text-sm text-quiet">
           For example dev-website: lowercase letters, digits, dots, hyphens and
           underscores. You can’t change it later, or delete the agent.
         </p>
-        <input
-          id={`${id}-name`}
-          ref={input}
-          value={name}
-          onChange={(event) => {
-            // What's held has the old one.
-            hold.stop()
-            setName(event.target.value)
-          }}
-          autoComplete="off"
-          autoCapitalize="off"
-          autoCorrect="off"
-          spellCheck={false}
-          aria-invalid={badName}
-          aria-describedby={`${id}-hint ${id}-problem`}
-          className={`${field} font-mono`}
-        />
-        <label htmlFor={`${id}-kind`} className="mt-4 block font-medium">
-          What it is
-        </label>
-        <select
-          id={`${id}-kind`}
-          value={kind}
-          onChange={(event) => {
-            hold.stop()
-            setKind(event.target.value)
-          }}
-          className={field}
-        >
-          <option value="ai-agent">AI agent</option>
-          <option value="script">Script</option>
-          <option value="service">Service</option>
-        </select>
+        <div className="mt-3 flex flex-wrap items-end gap-x-4 gap-y-3">
+          <div className="w-full max-w-60">
+            <label htmlFor={`${id}-name`} className="block font-medium">
+              Name
+            </label>
+            <input
+              id={`${id}-name`}
+              ref={input}
+              value={name}
+              onChange={(event) => {
+                // What's held has the old one.
+                hold.stop()
+                setName(event.target.value)
+              }}
+              autoComplete="off"
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+              aria-invalid={badName}
+              aria-describedby={`${id}-hint ${id}-problem`}
+              className={`${field} font-mono`}
+            />
+          </div>
+          <div>
+            <label htmlFor={`${id}-kind`} className="block font-medium">
+              What it is
+            </label>
+            <select
+              id={`${id}-kind`}
+              value={kind}
+              onChange={(event) => {
+                hold.stop()
+                setKind(event.target.value)
+              }}
+              className={field}
+            >
+              <option value="ai-agent">AI agent</option>
+              <option value="script">Script</option>
+              <option value="service">Service</option>
+            </select>
+          </div>
+          <button
+            type="submit"
+            className={`${mainButton()}`}
+            aria-disabled={shared.busy}
+          >
+            Add
+          </button>
+        </div>
         <p
           id={`${id}-problem`}
           role="alert"
@@ -810,13 +969,6 @@ function AddAgent({
           {problem}
         </p>
         {hold.notice}
-        <button
-          type="submit"
-          className={`${mainButton()} mt-4`}
-          aria-disabled={shared.busy}
-        >
-          Add
-        </button>
       </form>
     </section>
   )

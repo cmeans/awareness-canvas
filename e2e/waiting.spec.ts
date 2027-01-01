@@ -13,8 +13,18 @@ const codeBox = (within: Page | Locator) =>
   within.getByLabel('Code from your authenticator app')
 const isntAnswering = (page: Page) =>
   page.getByText('Awareness isn’t answering.')
+/** An agent's keys and settings, which "Manage" shows below its row */
 const agent = (page: Page, name: string) =>
   page.getByRole('region', { name: `“${name}”` })
+const row = (page: Page, name: string) =>
+  page.getByRole('row', { name: `“${name}”` })
+/** Opens them, if they aren't yet. */
+async function manage(page: Page, name: string) {
+  const toggle = page.getByRole('button', { name: `Manage “${name}”` })
+  if ((await toggle.getAttribute('aria-expanded')) === 'false')
+    await toggle.click()
+  return agent(page, name)
+}
 const unfold = (within: Locator, name: string) =>
   within.locator('summary').filter({ hasText: name }).first().click()
 
@@ -39,7 +49,7 @@ async function open(page: Page, path = '/', scenario = 'one') {
   if (path !== '/') await page.goto(path)
   await expect(page.getByText('Signed in as')).toBeVisible()
   // Still on its way, it would be taken away too.
-  if (path === '/?agents') await expect(agent(page, 'dev-laptop')).toBeVisible()
+  if (path === '/?agents') await expect(row(page, 'dev-laptop')).toBeVisible()
   return server
 }
 
@@ -126,7 +136,7 @@ test('the list of agents goes on by itself', async ({ page }) => {
   await expect(page.getByText('Your agents couldn’t be loaded.')).toBeVisible()
   await button(page, 'Try again').focus()
   down = false
-  await passUntil(page, agent(page, 'dev-laptop'))
+  await passUntil(page, row(page, 'dev-laptop'))
   await expect(heading(page, 'Agents and their keys')).toBeFocused()
 })
 
@@ -181,7 +191,7 @@ const changes: Record<
     path: '/?agents',
     sends: /\/cancel$/,
     press: async (page) => {
-      const card = agent(page, 'dev-laptop')
+      const card = await manage(page, 'dev-laptop')
       await unfold(card, 'Cancel key')
       await button(card, 'Cancel this key').first().click()
     },
@@ -191,7 +201,7 @@ const changes: Record<
     path: '/?agents',
     sends: /\/disable$/,
     press: async (page) => {
-      const card = agent(page, 'dev-laptop')
+      const card = await manage(page, 'dev-laptop')
       await unfold(card, 'Turn off')
       await button(card, 'Turn it off').click()
     },
@@ -269,7 +279,7 @@ test('gives up after about two minutes, and it can be tried again', async ({
 
 test('a held change folded out of sight isn’t sent', async ({ page }) => {
   const server = await open(page, '/?agents')
-  const card = agent(page, 'dev-laptop')
+  const card = await manage(page, 'dev-laptop')
   server.down = true
   await unfold(card, 'Turn off')
   await button(card, 'Turn it off').click()
@@ -305,7 +315,7 @@ const withCode: Record<
   'a new key': {
     path: '/?agents',
     form: async (page) => {
-      const card = agent(page, 'dev-laptop')
+      const card = await manage(page, 'dev-laptop')
       await unfold(card, 'Make a new key')
       return card
     },
@@ -473,7 +483,7 @@ test('folded while the first check is still on its way: not sent', async ({
     await route.fallback()
   })
   server.down = true
-  const card = agent(page, 'dev-laptop')
+  const card = await manage(page, 'dev-laptop')
   await unfold(card, 'Turn off')
   const asked = page.waitForRequest('**/site/me')
   await button(card, 'Turn it off').click()
@@ -491,7 +501,7 @@ test('an agent turned off late leaves the focus where someone types', async ({
   page,
 }) => {
   const server = await open(page, '/?agents')
-  const card = agent(page, 'dev-laptop')
+  const card = await manage(page, 'dev-laptop')
   server.down = true
   await unfold(card, 'Turn off')
   await button(card, 'Turn it off').click()
@@ -507,7 +517,7 @@ test('giving up on adding an agent leaves the focus where someone types', async 
   page,
 }) => {
   const server = await open(page, '/?agents')
-  const card = agent(page, 'dev-laptop')
+  const card = await manage(page, 'dev-laptop')
   await unfold(card, 'Make a new key')
   server.down = true
   await page.getByLabel('Name', { exact: true }).fill('dev-website')
@@ -579,7 +589,7 @@ test('while one change is held, another says that it has to wait', async ({
   page,
 }) => {
   const server = await open(page, '/?agents')
-  const card = agent(page, 'dev-laptop')
+  const card = await manage(page, 'dev-laptop')
   server.down = true
   await unfold(card, 'Turn off')
   await button(card, 'Turn it off').click()
@@ -761,7 +771,7 @@ for (const [name, refused] of [
     page,
   }) => {
     const server = await open(page, '/?agents')
-    const card = agent(page, 'dev-laptop')
+    const card = await manage(page, 'dev-laptop')
     await unfold(card, 'Make a new key')
     server.down = true
     await page
@@ -909,4 +919,42 @@ test('an older check that fails late changes nothing', async ({ page }) => {
     await page.waitForTimeout(100)
   }
   await expect(codeBox(first)).toBeFocused()
+})
+
+test('hiding an agent’s settings stops what’s held there', async ({ page }) => {
+  const server = await open(page, '/?agents')
+  server.down = true
+  const card = await manage(page, 'dev-laptop')
+  await unfold(card, 'Turn off')
+  await button(card, 'Turn it off').click()
+  await expect(isntAnswering(page)).toBeVisible()
+  const toggle = page.getByRole('button', { name: 'Manage “dev-laptop”' })
+  await toggle.click()
+  server.down = false
+  await page.clock.fastForward(16_000)
+  await page.waitForTimeout(700)
+  expect(server.sent).toEqual([])
+  await toggle.click()
+  await expect(card.getByText('Nothing was sent.')).toBeVisible()
+})
+
+test('a change that’s done after its settings were hidden shows them again', async ({
+  page,
+}) => {
+  await open(page, '/?agents')
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/disable', async (route) => {
+    await held
+    await route.fallback()
+  })
+  const card = await manage(page, 'dev-laptop')
+  await unfold(card, 'Turn off')
+  const sent = page.waitForRequest('**/disable')
+  await button(card, 'Turn it off').click()
+  await sent
+  await page.getByRole('button', { name: 'Manage “dev-laptop”' }).click()
+  await expect(card).toHaveCount(0)
+  release()
+  await expect(card.getByText('It’s off.')).toBeVisible()
 })
