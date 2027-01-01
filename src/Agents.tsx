@@ -298,8 +298,8 @@ export function Agents({ me, onMe, onSignedOut }: Props) {
             <p className="mt-5">You have no agents here yet.</p>
           ) : (
             <table className="mt-5 w-full border-separate border-spacing-0 rounded-2xl border border-line bg-surface text-left shadow-sm">
-              <caption className="mb-2 text-left text-xl font-semibold">
-                Your agents
+              <caption className="mb-2 text-left">
+                <h2 className="text-xl font-semibold">Your agents</h2>
               </caption>
               <thead className="text-sm text-quiet">
                 <tr>
@@ -487,8 +487,11 @@ function AgentRow({
     tell({ text, takeFocus: mayTakeFocus(section.current) })
   useEffect(() => {
     // The button that was pressed is gone, or the agent is new.
-    if (news?.takeFocus) title.current?.focus()
-  }, [news])
+    if (!news?.takeFocus) return
+    title.current?.focus()
+    // What it says, and what to do next, is below the name.
+    section.current?.scrollIntoView({ block: 'nearest' })
+  }, [news, section])
 
   const codeForm = {
     ...shared,
@@ -498,6 +501,16 @@ function AgentRow({
       // The form goes away, so this takes the focus.
       if (changes.lockedUntil) onNews('There were too many wrong codes.')
     },
+  }
+
+  /** What went wrong is said in there, and it may have been hidden meanwhile. */
+  const shown = async (run: () => Promise<void>) => {
+    try {
+      await run()
+    } catch (error) {
+      onOpen(true)
+      throw error
+    }
   }
 
   const off = agent.disabled !== null
@@ -567,7 +580,7 @@ function AgentRow({
           <Folded value={!open}>
             <section
               ref={section}
-              className="border-l-4 border-accent pl-4"
+              className="scroll-mt-20 border-l-4 border-accent pl-4"
               aria-labelledby={`${id}-name`}
             >
               <output className="block font-medium not-empty:mb-2">
@@ -612,16 +625,18 @@ function AgentRow({
                         shared={shared}
                         action="Cancel this key"
                         destructive
-                        onRun={async () => {
-                          const after = await cancelKey(key.id)
-                          onChange((now) => ({
-                            ...now,
-                            keys: now.keys.map((one) =>
-                              one.id === after.id ? after : one,
-                            ),
-                          }))
-                          onNews('The key is canceled.')
-                        }}
+                        onRun={() =>
+                          shown(async () => {
+                            const after = await cancelKey(key.id)
+                            onChange((now) => ({
+                              ...now,
+                              keys: now.keys.map((one) =>
+                                one.id === after.id ? after : one,
+                              ),
+                            }))
+                            onNews('The key is canceled.')
+                          })
+                        }
                       />
                     </details>
                   </li>
@@ -657,11 +672,13 @@ function AgentRow({
                         <CodeForm
                           {...codeForm}
                           action="Turn it on"
-                          onSubmit={async (code) => {
-                            const after = await turnOn(agent.id, code)
-                            onChange(() => after)
-                            onNews('It’s on.')
-                          }}
+                          onSubmit={(code) =>
+                            shown(async () => {
+                              const after = await turnOn(agent.id, code)
+                              onChange(() => after)
+                              onNews('It’s on.')
+                            })
+                          }
                           unsure="No clear answer came back. Try again with a new code."
                         />
                       </>,
@@ -674,23 +691,25 @@ function AgentRow({
                         <CodeForm
                           {...codeForm}
                           action="Make the key"
-                          onSubmit={async (code) => {
-                            try {
-                              const { key, entry } = await makeKey(
-                                agent.id,
-                                days,
-                                code,
-                              )
-                              onMade(key, entry)
-                            } catch (error) {
-                              if (!(error instanceof Refused)) throw error
-                              if (error.code !== 'agent_off') throw error
-                              await onReload()
-                              onNews(
-                                'It was turned off meanwhile, so no key was made. Turn it on first.',
-                              )
-                            }
-                          }}
+                          onSubmit={(code) =>
+                            shown(async () => {
+                              try {
+                                const { key, entry } = await makeKey(
+                                  agent.id,
+                                  days,
+                                  code,
+                                )
+                                onMade(key, entry)
+                              } catch (error) {
+                                if (!(error instanceof Refused)) throw error
+                                if (error.code !== 'agent_off') throw error
+                                await onReload()
+                                onNews(
+                                  'It was turned off meanwhile, so no key was made. Turn it on first.',
+                                )
+                              }
+                            })
+                          }
                           onUnsure={async () =>
                             onNews(
                               (await onReload())
@@ -729,11 +748,13 @@ function AgentRow({
                       <Action
                         shared={shared}
                         action="Turn it off"
-                        onRun={async () => {
-                          const after = await turnOff(agent.id)
-                          onChange(() => after)
-                          onNews('It’s off.')
-                        }}
+                        onRun={() =>
+                          shown(async () => {
+                            const after = await turnOff(agent.id)
+                            onChange(() => after)
+                            onNews('It’s off.')
+                          })
+                        }
                       />
                     </details>
                   </>

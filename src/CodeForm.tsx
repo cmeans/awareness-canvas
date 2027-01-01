@@ -88,6 +88,13 @@ export function CodeForm({
     hold.setMine(false)
   }
 
+  const focusCode = () => {
+    const now = document.activeElement
+    const typesElsewhere =
+      now?.matches('input, select, textarea') && !form.current?.contains(now)
+    if (!typesElsewhere) input.current?.focus()
+  }
+
   async function explain(error: unknown) {
     if (error instanceof NotOffered) {
       setProblem({
@@ -126,7 +133,7 @@ export function CodeForm({
         onMe({ codesSetUp: true })
         if (needsCode) {
           setProblem({ text: 'Type a code first.', withCode: true })
-          input.current?.focus()
+          focusCode()
         }
         return
       case 'setup_ended':
@@ -148,11 +155,11 @@ export function CodeForm({
         return
       case 'code_used':
         setProblem({ text: usedCode, withCode: true })
-        input.current?.focus()
+        focusCode()
         return
       case 'wrong_code':
         setProblem({ text: wrongCode(backup, error.triesLeft), withCode: true })
-        input.current?.focus()
+        focusCode()
         return
       default:
         setProblem({ text: error.message })

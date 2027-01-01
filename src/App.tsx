@@ -161,7 +161,7 @@ export function App() {
 
   if (page.at === 'loading') {
     return (
-      <Frame>
+      <Frame wide={agents}>
         <output className="block">Loading…</output>
       </Frame>
     )

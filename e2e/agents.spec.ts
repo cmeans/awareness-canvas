@@ -80,6 +80,9 @@ const states: Record<string, (page: Page) => Promise<void>> = {
     await expect(page.getByRole('rowheader').first()).toContainText('[U+202E]')
     await expect(row(page, '<b>bold</b>')).toBeVisible()
     await expect(page.getByText('in the last 30 days')).toHaveCount(0)
+    await expect(page.getByRole('columnheader')).toHaveCount(
+      page.viewportSize()!.width < 640 ? 3 : 4,
+    )
   },
   'an older server': async (page) => {
     await open(page, 'older-server')
@@ -590,7 +593,11 @@ test('the table: what it shows, on a phone less', async ({ page }) => {
   const laptop = row(page, 'dev-laptop').getByRole('cell')
   await expect(laptop.nth(0)).toContainText(/^(today|yesterday) at/)
   await expect(laptop.nth(1)).toHaveText('12 added, 3 changed, 1 deleted')
-  await expect(laptop.nth(2)).toHaveText(/^\d$/)
+  await expect(laptop.nth(2)).toHaveText('2')
+  expect((await page.getByRole('table').boundingBox())!.width).toBeGreaterThan(
+    800,
+  )
+  await expect(heading(page, 'Your agents')).toBeVisible()
   // Its keys don't work while it's off.
   await expect(row(page, 'old-website')).toContainText('None while it’s off')
   await page.setViewportSize({ width: 375, height: 800 })
@@ -635,3 +642,82 @@ for (const [name, what] of [
       await expect(code).toBeHidden()
     })
 }
+
+test('one agent without counts among others', async ({ page }) => {
+  await page.route('**/site/agents', async (route) => {
+    const response = await route.fetch()
+    const json = await response.json()
+    delete json.entries[0].changes
+    await route.fulfill({ response, json })
+  })
+  await page.setViewportSize({ width: 1000, height: 800 })
+  await open(page)
+  await expect(page.getByRole('row').nth(1)).toContainText('Not known')
+})
+
+test('with many agents, what to do after adding one is in view', async ({
+  page,
+}) => {
+  await page.route('**/site/agents', async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback()
+    const response = await route.fetch()
+    const json = await response.json()
+    for (let i = 0; i < 30; i++)
+      json.entries.push({
+        ...json.entries[1],
+        id: `more-${i}`,
+        name: `x-${String(i).padStart(2, '0')}`,
+        keys: [],
+      })
+    await route.fulfill({ response, json })
+  })
+  await open(page)
+  // Each ends up at another height in the window.
+  for (const name of ['bb', 'x-03a', 'x-17a', 'zz']) {
+    await add(page, name)
+    await expect(heading(page, `“${name}”`)).toBeFocused()
+    await expect(heading(page, `“${name}”`)).toBeInViewport()
+    const card = agent(page, name)
+    await expect(card.getByText('Added. Now make a key')).toBeInViewport()
+    await expect(card.getByText('Make a new key')).toBeInViewport()
+  }
+})
+
+const failures: [string, string, string, string, string][] = [
+  ['canceling a key', 'dev-laptop', 'Cancel key', 'Cancel this key', '/cancel'],
+  ['turning it off', 'dev-laptop', 'Turn off', 'Turn it off', '/disable'],
+  ['turning it on', 'old-website', 'Turn on', 'Turn it on', '/enable'],
+  ['making a key', 'dev-laptop', 'Make a new key', 'Make the key', '/keys'],
+]
+for (const [what, name, summary, action, address] of failures)
+  test(`${what} fails after its settings were hidden: they show again`, async ({
+    page,
+  }) => {
+    await open(page)
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await page.route(`**${address}`, async (route) => {
+      await held
+      await route.fulfill({
+        status: 403,
+        json: { error: { code: 'wrong_code', message: 'It failed.' } },
+      })
+    })
+    const card = await manage(page, name)
+    await unfold(card, summary)
+    const code = card.getByLabel('Code from your authenticator app')
+    const withCode = await code.isVisible()
+    if (withCode) await code.fill('000000')
+    const sent = page.waitForRequest(`**${address}`)
+    await card.getByRole('button', { name: action }).first().click()
+    await sent
+    await page.getByRole('button', { name: `Manage “${name}”` }).click()
+    await expect(card).toHaveCount(0)
+    const other = page.getByLabel('Name', { exact: true })
+    await other.fill('dev-')
+    release()
+    await expect(
+      card.getByRole('alert').filter({ hasText: /failed|code/ }),
+    ).toBeVisible()
+    await expect(other).toBeFocused()
+  })
