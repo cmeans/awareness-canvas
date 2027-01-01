@@ -669,6 +669,8 @@ function Action({
   onRun: () => Promise<void>
 }) {
   const [problem, setProblem] = useState('')
+  // It's over.
+  if (problem === notYourTurn && !shared.busy) setProblem('')
   const hold = useHold()
   return (
     <>
@@ -677,7 +679,7 @@ function Action({
         tabIndex={-1}
         className="font-medium text-critical not-empty:mt-2"
       >
-        {problem === notYourTurn && !shared.busy ? '' : problem}
+        {problem}
       </p>
       {hold.notice}
       <button
@@ -714,6 +716,8 @@ function AddAgent({
   const [name, setName] = useState('')
   const [kind, setKind] = useState('ai-agent')
   const [problem, setProblem] = useState('')
+  // It's over.
+  if (problem === notYourTurn && !shared.busy) setProblem('')
   // Whether the problem is the name
   const [badName, setBadName] = useState(false)
   const hold = useHold()
@@ -803,7 +807,7 @@ function AddAgent({
           tabIndex={-1}
           className="font-medium text-critical not-empty:mt-2"
         >
-          {problem === notYourTurn && !shared.busy ? '' : problem}
+          {problem}
         </p>
         {hold.notice}
         <button

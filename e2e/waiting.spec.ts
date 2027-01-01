@@ -593,6 +593,12 @@ test('while one change is held, another says that it has to wait', async ({
   server.down = false
   await passUntil(page, page.getByText('It’s off.'))
   await expect(wait).toHaveCount(0)
+  // Nor does it come back with the next change
+  server.down = true
+  await unfold(card, 'Cancel key')
+  await button(card, 'Cancel this key').first().click()
+  await expect(isntAnswering(page)).toBeVisible()
+  await expect(wait).toHaveCount(0)
 })
 
 test('the focus has somewhere to go if clicking didn’t set it, as in Safari', async ({
@@ -806,4 +812,101 @@ test('earlier requests: “Try again” keeps the focus there', async ({
   await button(page, 'Try again').press('Enter')
   await expect(page.getByRole('group').getByRole('listitem')).toHaveCount(3)
   await expect(page.getByText('Earlier requests')).toBeFocused()
+})
+
+test('signed out while starting to set up codes was held: says it wasn’t made', async ({
+  page,
+}) => {
+  const server = await open(page, '/?codes', 'no-codes')
+  server.down = true
+  await button(page, 'Start').click()
+  await expect(isntAnswering(page)).toBeVisible()
+  await page.request.post('/site/signout', {
+    headers: { Origin: new URL(page.url()).origin },
+  })
+  server.down = false
+  await passUntil(page, page.getByText('Your last change wasn’t made.'))
+})
+
+/** An answer that got lost, and the server's away when the person checks. */
+async function checkWhileAway(page: Page) {
+  const server = await open(page, '/', 'several')
+  const [first, second] = [49, 48].map((number) =>
+    page.getByRole('region', { name: `Request ${number}` }),
+  ) as [Locator, Locator]
+  await page.route('**/decline', (route) => route.abort(), { times: 1 })
+  await button(first, 'Decline').click()
+  server.down = true
+  await button(first, 'Check now').click()
+  await expect(isntAnswering(page)).toBeVisible()
+  return { server, first, second }
+}
+
+/** What the server says about request 49 from now on */
+const say = (page: Page, status: number, code: string) =>
+  page.route('**/site/requests/*49', (route) =>
+    route.fulfill({ status, json: { error: { code, message: 'No.' } } }),
+  )
+
+test('signed out while checking: claims nothing about the answer', async ({
+  page,
+}) => {
+  await checkWhileAway(page)
+  await say(page, 401, 'signed_out')
+  await passUntil(page, heading(page, 'You’ve been signed out'))
+  await expect(page.getByText('Sign in again to go on.')).toBeVisible()
+  await expect(page.getByText('Your last')).toHaveCount(0)
+})
+
+for (const [name, gone] of [
+  ['it’s gone', true],
+  ['it’s still waiting', false],
+] as const) {
+  test(`checking stops once it’s known that ${name}`, async ({ page }) => {
+    const { server, first } = await checkWhileAway(page)
+    if (gone) await say(page, 404, 'not_found')
+    server.down = false
+    await passUntil(
+      page,
+      gone
+        ? heading(page, 'This request doesn’t exist any more')
+        : first.getByText('It’s still waiting'),
+    )
+    let asked = 0
+    page.on('request', () => asked++)
+    for (let i = 0; i < 3; i++) {
+      await page.clock.fastForward(16_000)
+      await page.waitForTimeout(50)
+    }
+    expect(asked).toBe(0)
+  })
+}
+
+test('an older check that fails late changes nothing', async ({ page }) => {
+  const { server, first } = await checkWhileAway(page)
+  let fail = () => {}
+  const failed = new Promise<void>((resolve) => (fail = resolve))
+  await page.route(
+    '**/site/requests/*49',
+    async (route) => {
+      await failed
+      await route.abort()
+    },
+    { times: 1 },
+  )
+  const asked = page.waitForRequest('**/site/requests/*49')
+  await page.clock.fastForward(16_000)
+  await asked
+  server.down = false
+  await button(first, 'Check now').click()
+  await expect(first).toContainText('It’s still waiting')
+  await codeBox(first).fill('123')
+  const late = page.waitForEvent('requestfailed')
+  fail()
+  await late
+  for (let i = 0; i < 2; i++) {
+    await page.clock.fastForward(16_000)
+    await page.waitForTimeout(100)
+  }
+  await expect(codeBox(first)).toBeFocused()
 })

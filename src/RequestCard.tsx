@@ -47,6 +47,7 @@ export function RequestCard({
   const [problem, setProblem] = useState<Problem | null>(null)
   // No clear answer came, so nobody here knows whether it happened.
   const [unsure, setUnsure] = useState(false)
+  const newestLook = useRef(0)
   const [check, setCheck] = useState<'none' | 'asking' | 'failed'>('none')
   const [takeFocus, setTakeFocus] = useState(false)
   const [news, setNews] = useState('')
@@ -174,8 +175,11 @@ export function RequestCard({
 
   /** Sees what became of it. Only this one, as another may be held. */
   async function look() {
+    const mine = ++newestLook.current
     try {
       const now = await getRequest(request.id)
+      // An older one can still be on its way, and no longer counts.
+      if (mine !== newestLook.current) return
       setCheck('none')
       if (now.state !== 'waiting') {
         show(now)
@@ -185,11 +189,13 @@ export function RequestCard({
       setProblem({ text: 'It’s still waiting, so you can answer it again.' })
       focusHeading()
     } catch (error) {
+      if (mine !== newestLook.current) return
       if (error instanceof Refused && error.code === 'signed_out')
         onSignedOut(false)
-      else if (error instanceof Refused && error.code === 'not_found')
+      else if (error instanceof Refused && error.code === 'not_found') {
+        setCheck('none')
         show({ ...request, state: 'gone' })
-      else setCheck('failed')
+      } else setCheck('failed')
     }
   }
   useKeepTrying(check === 'failed', look)

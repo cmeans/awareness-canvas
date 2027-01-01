@@ -159,6 +159,9 @@ export function CodeForm({
     }
   }
 
+  // It's over.
+  if (problem?.text === notYourTurn && !busy) setProblem(null)
+
   return (
     <form
       ref={form}
@@ -188,7 +191,7 @@ export function CodeForm({
         tabIndex={-1}
         className="font-medium text-critical not-empty:mt-2"
       >
-        {problem?.text === notYourTurn && !busy ? '' : problem?.text}
+        {problem?.text}
       </p>
       {hold.notice}
       <button
