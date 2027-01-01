@@ -3,7 +3,13 @@
 // Agents and their keys, against the fake server in fake/api.ts.
 
 import { AxeBuilder } from '@axe-core/playwright'
-import { expect, type Locator, type Page, test } from '@playwright/test'
+import {
+  expect,
+  type Locator,
+  type Page,
+  type Route,
+  test,
+} from '@playwright/test'
 
 const heading = (page: Page, name: string | RegExp) =>
   page.getByRole('heading', { name })
@@ -746,3 +752,54 @@ for (const [what, name, summary, action, address] of failures)
       ).toBeVisible()
       await expect(other).toBeFocused()
     })
+
+/** Makes a key, folds the form away while it's sent, and gives what lets the answer come. */
+async function foldWhileSending(page: Page, answer: (route: Route) => unknown) {
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/keys', async (route) => {
+    await held
+    await answer(route)
+  })
+  const sent = page.waitForRequest('**/keys')
+  await makeKey(page, 'dev-laptop', '000000')
+  await sent
+  const card = agent(page, 'dev-laptop')
+  await unfold(card, 'Make a new key')
+  const code = card.getByLabel('Code from your authenticator app')
+  await expect(code).toBeHidden()
+  return { card, code, release }
+}
+
+test('a form that shows again takes the focus only from its own parts', async ({
+  page,
+}) => {
+  for (const where of ['Turn off', 'Manage', 'Make a new key']) {
+    await open(page)
+    const { card, code, release } = await foldWhileSending(page, (route) =>
+      route.fallback(),
+    )
+    const on =
+      where === 'Manage'
+        ? page.getByRole('button', { name: 'Manage “nightly-backup”' })
+        : card.locator('summary').filter({ hasText: where })
+    await on.focus()
+    release()
+    await expect(card.getByRole('alert')).toContainText('code')
+    await expect(code).toBeVisible()
+    await expect(where === 'Make a new key' ? code : on).toBeFocused()
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+  }
+})
+
+test('no clear answer about a new key: the form for another stays folded', async ({
+  page,
+}) => {
+  await open(page)
+  const { card, code, release } = await foldWhileSending(page, (route) =>
+    route.abort(),
+  )
+  release()
+  await expect(card).toContainText('nobody has seen it: cancel it')
+  await expect(code).toBeHidden()
+})

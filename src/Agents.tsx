@@ -18,6 +18,7 @@ import {
   makeKey,
   type Me,
   NoAnswer,
+  NotOffered,
   Refused,
   turnOff,
   turnOn,
@@ -504,14 +505,22 @@ function AgentRow({
   }
 
   const formId = (name: string) => `${id}-${name}`
-  /** What went wrong is said in the form, and it may have been folded away meanwhile. */
+  /** What went wrong is mostly said in the form, and it may have been folded away meanwhile. */
   const shown = async (name: string, run: () => Promise<void>) => {
     try {
       await run()
     } catch (error) {
       onOpen(true)
       const details = document.getElementById(formId(name))
-      if (details instanceof HTMLDetailsElement) details.open = true
+      // Whether there's a new key is said above, and what to do before making another.
+      const saidAbove =
+        name === 'make' && isUnsure(error) && !(error instanceof NotOffered)
+      if (details instanceof HTMLDetailsElement && !saidAbove) {
+        const unfold = () => (details.open = true)
+        // Once it's open, the field for the code takes the focus. It mustn't from elsewhere.
+        if (mayTakeFocus(details)) unfold()
+        else requestAnimationFrame(unfold)
+      }
       throw error
     }
   }

@@ -1033,4 +1033,45 @@ test.describe('windows', () => {
       const now = await box(page, 'activity')
       expect({ x: now.x, y: now.y }).toEqual({ x: was.x, y: was.y })
     })
+
+  test('in free spots, one that’s opened before it ever loaded gets a free spot', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 2560, height: 1440 })
+    await open(page)
+    await page.getByText('In a free spot').click()
+    const reset = saving(page)
+    await press(page, 'Reset')
+    await (await reset).response()
+    // Closed before its list came
+    await page.route(/\/site\/activity/, () => {})
+    await page.goto('/?dashboard')
+    await press(page, 'Reset')
+    const closed = saving(page)
+    await press(page, 'Close Agent activity')
+    await (await closed).response()
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+    await page.goto('/?dashboard')
+    await expect(panel(page, 'Alerts')).toContainText(/shown/)
+    let answer = () => {}
+    const held = new Promise<void>((resolve) => (answer = resolve))
+    await page.route(/\/site\/activity/, async (route) => {
+      await held
+      await route.fallback()
+    })
+    await press(page, 'Open Agent activity')
+    await expect(page.locator('[data-window=activity]')).toBeFocused()
+    answer()
+    await expect(panel(page, 'Agent activity')).toContainText(/shown/)
+    const mine = await box(page, 'activity')
+    for (const id of ['approvals', 'alerts', 'reminders']) {
+      const other = await box(page, id)
+      const apart =
+        mine.x >= other.x + other.width ||
+        other.x >= mine.x + mine.width ||
+        mine.y >= other.y + other.height ||
+        other.y >= mine.y + mine.height
+      expect(apart, id).toBe(true)
+    }
+  })
 })

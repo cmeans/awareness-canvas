@@ -191,7 +191,10 @@ export const Window = memo(function Window({
       }}
       onPointerDownCapture={() => act({ do: 'front', id })}
       // So that what has the focus is never under another window.
-      onFocusCapture={() => act({ do: 'front', id })}
+      onFocusCapture={(event) => {
+        // Only the page puts it on the window itself, and that isn't using it.
+        if (event.target !== event.currentTarget) act({ do: 'front', id })
+      }}
     >
       <div
         className={`flex h-full flex-col overflow-hidden rounded-xl border bg-surface group-focus-visible:outline-3 group-focus-visible:outline-accent ${front ? 'window-front border-quiet/60' : 'window-back border-line'}`}
