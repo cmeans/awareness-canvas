@@ -852,8 +852,9 @@ test.describe('windows', () => {
     page,
   }) => {
     for (const [width, height, most] of [
-      [1280, 800, 4],
-      [1920, 1080, 1],
+      // Of 6 pairs. How high they are depends on the time of day: long times wrap.
+      [1280, 800, 5],
+      [1920, 1080, 2],
       [2560, 1440, 0],
     ] as const) {
       await page.setViewportSize({ width, height })

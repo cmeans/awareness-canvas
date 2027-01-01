@@ -32,7 +32,7 @@ export const panels = [
   {
     id: 'activity',
     title: 'Agent activity',
-    wide: 680,
+    wide: 700,
     every: 300,
     Body: AgentActivity,
     view: plainView,
