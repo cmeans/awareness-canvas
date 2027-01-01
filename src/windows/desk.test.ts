@@ -182,3 +182,52 @@ test('counts what’s worth saving: not what the page does, and a drag once', ()
   // In front already
   expect(after(one, { do: 'front', id: 'a' }).edits).toBe(0)
 })
+
+test('looking at a window isn’t a change, and neither is a drag that’s taken back', () => {
+  const two = after(one, {
+    do: 'add',
+    id: 'b',
+    title: 'B',
+    every: 0,
+    wide: 300,
+  })
+  expect(after(two, { do: 'front', id: 'a' }).edits).toBe(0)
+  const back = after(two, drag(two, 30, 0, { pointer: 200 }), {
+    do: 'cancel',
+    id: 'a',
+    was: win(two, 'a'),
+  })
+  expect(back.edits).toBe(0)
+})
+
+test('a size that comes late is worth saving only after the person’s own change', () => {
+  const fresh = after(
+    empty,
+    { do: 'canvas', size: { w: 1000, h: 700 } },
+    {
+      do: 'add',
+      id: 'a',
+      title: 'A',
+      every: 0,
+      wide: 300,
+    },
+  )
+  expect(after(fresh, { do: 'fit', id: 'a', h: 300 }).edits).toBe(0)
+  const late = after(
+    fresh,
+    { do: 'fit', id: 'a', h: null },
+    { do: 'every', id: 'a', every: 30 },
+  )
+  expect(late.edits).toBe(1)
+  expect(after(late, { do: 'fit', id: 'a', h: 300 }).edits).toBe(2)
+})
+
+test('says where a window moved by keyboard is, and when it can’t go further', () => {
+  const near = after(one, drag(one, -5000, -5000))
+  expect(near.said).toBe('')
+  const end = after(near, drag(near, -16, 0))
+  expect(end.said).toBe('It can’t go further.')
+  expect(after(end, { do: 'said', id: 'a' }).said).toMatch(
+    /wide and \d+ high, 12 from the left and 12 from the top/,
+  )
+})

@@ -87,3 +87,14 @@ test('is the same in another order, and not with another place', () => {
   expect(sameLayout(layout, { ...layout, wins: { a, b: a } })).toBe(false)
   expect(sameLayout(layout, { ...layout, order: ['b'] })).toBe(false)
 })
+
+test('a window that wasn’t sized yet still is, when it comes back', () => {
+  const saved = readLayout(
+    JSON.parse(JSON.stringify(toLayout(start.reduce(change, empty)))),
+  )
+  const back = [...start, { do: 'load', layout: saved! } as const].reduce(
+    change,
+    empty,
+  )
+  expect(back.wins.a?.fits).toBe('again')
+})

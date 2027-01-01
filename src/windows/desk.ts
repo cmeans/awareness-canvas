@@ -51,7 +51,10 @@ export type Layout = {
   order: PanelId[]
   wins: Record<
     PanelId,
-    Pick<Win, 'rect' | 'place' | 'open' | 'minimized' | 'every'>
+    Pick<Win, 'rect' | 'place' | 'open' | 'minimized' | 'every'> & {
+      /** Its contents are still to decide how high it is */
+      fits?: boolean
+    }
   >
 }
 export type Action =
@@ -77,6 +80,8 @@ export type Action =
   | { do: 'tidy' | 'reset' }
   | { do: 'add'; id: PanelId; title: string; every: number; wide: number }
   | { do: 'refit'; id: PanelId }
+  /** Says where it is now, after moving it by keyboard */
+  | { do: 'said'; id: PanelId }
   | { do: 'load'; layout: Layout }
   /** Without a height, its contents couldn't be loaded yet. */
   | { do: 'fit'; id: PanelId; h: number | null }
@@ -288,6 +293,12 @@ export const empty: Desk = {
   edits: 0,
 }
 
+const whereabouts = ({ canvas, scrolls }: Desk, win: Win): string => {
+  const { x, y, w, h } = shown(win, canvas, scrolls)
+  const [left, top, wide, high] = [x, y, w, h].map(Math.round)
+  return `${win.title} is ${wide} wide and ${high} high, ${left} from the left and ${top} from the top.`
+}
+
 const placed: Record<Place, string> = {
   free: 'is back to its own size',
   left: 'fills the left half',
@@ -298,15 +309,21 @@ const placed: Record<Place, string> = {
 const passing: ReadonlySet<Action['do']> = new Set([
   'canvas',
   'scrolled',
+  // Or only looking at two devices would be a change on both.
+  'front',
+  'said',
   'add',
-  'fit',
   'load',
 ])
 
 export function change(desk: Desk, action: Action): Desk {
   const next = changed(desk, action)
   // By pointer, a drag counts once it's let go.
-  const still = action.do === 'drag' && action.pointer !== undefined
+  const still =
+    (action.do === 'drag' && action.pointer !== undefined) ||
+    (action.do === 'cancel' && desk.dragging) ||
+    // A size from the contents, before the person did anything
+    (action.do === 'fit' && (action.h === null || desk.edits === 0))
   return next === desk || passing.has(action.do) || still
     ? next
     : { ...next, edits: desk.edits + 1 }
@@ -374,6 +391,11 @@ function changed(desk: Desk, action: Action): Desk {
     case 'drag': {
       const { pointer, edges, id, at } = action
       const rect = dragged({ ...desk, at }, action)
+      const now = shown({ rect, place: 'free' }, canvas, desk.scrolls)
+      const { from } = action
+      const stuck = (['x', 'y', 'w', 'h'] as const).every(
+        (side) => Math.abs(now[side] - from[side]) < 1,
+      )
       const offer =
         edges || pointer === undefined
           ? null
@@ -385,7 +407,12 @@ function changed(desk: Desk, action: Action): Desk {
       return set(
         id,
         { rect, place: 'free', fits: false },
-        { offer, at, dragging: pointer !== undefined },
+        {
+          offer,
+          at,
+          dragging: pointer !== undefined,
+          said: pointer === undefined && stuck ? 'It can’t go further.' : '',
+        },
       )
     }
     case 'drop':
@@ -401,7 +428,13 @@ function changed(desk: Desk, action: Action): Desk {
         },
       )
     case 'cancel':
-      return set(action.id, action.was, { offer: null, dragging: false })
+      return set(action.id, action.was, {
+        offer: null,
+        dragging: false,
+        said: `${wins[action.id]?.title} is back where it was.`,
+      })
+    case 'said':
+      return { ...desk, said: whereabouts(desk, wins[action.id] as Win) }
     case 'tidy': {
       const up = Object.keys(wins).filter((id) => isUp(wins[id] as Win))
       const rects = tiles(up.length, canvas)
@@ -476,7 +509,11 @@ function changed(desk: Desk, action: Action): Desk {
       })
       const all = size(canvas.h - 2 * GAP)
       if (win.fits === 'again')
-        return set(action.id, { fits: false, rect: all })
+        return set(
+          action.id,
+          { fits: false, rect: all },
+          { said: whereabouts(desk, { ...win, rect: all }) },
+        )
       const free = desk.opens === 'free' && freeSpot(desk, action.id, all)
       // Not past the bottom: moved up to fit, it would cover the title bars of the others.
       const below = Math.max(MIN.h, canvas.h - GAP - win.rect.y)
@@ -489,7 +526,8 @@ function changed(desk: Desk, action: Action): Desk {
       const next = { ...wins }
       for (const [id, win] of Object.entries(wins)) {
         const saved = Object.hasOwn(layout.wins, id) && layout.wins[id]
-        if (saved) next[id] = { ...win, ...saved, fits: false }
+        if (saved)
+          next[id] = { ...win, ...saved, fits: saved.fits ? 'again' : false }
       }
       // Only panels the page has. One that's new since then comes in front.
       const known = layout.order.filter((id) => Object.hasOwn(wins, id))

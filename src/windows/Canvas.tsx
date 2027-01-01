@@ -62,15 +62,11 @@ export function Canvas({
   const [desk, act] = useReducer(change, empty)
   const told = useRef(0)
   const { edits } = desk
-  // Their contents still decide how high these are.
-  const settling = Object.values(desk.wins).some(
-    (win) => isUp(win) && win.fits && win.fits !== 'late',
-  )
   useEffect(() => {
-    if (edits === told.current || settling) return
+    if (edits === told.current) return
     told.current = edits
     onLayout?.(toLayout(desk))
-  }, [edits, settling, desk, onLayout])
+  }, [edits, desk, onLayout])
   // Runs after the windows were added, below.
   const measured = desk.canvas.w > 0
   const loaded = useRef<Layout>(null)

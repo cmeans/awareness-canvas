@@ -78,6 +78,16 @@ const states: Record<string, (page: Page) => Promise<void>> = {
     await open(page, 'dashboard-layout-unread')
     await expect(page.getByRole('alert')).toContainText('couldn’t be loaded')
   },
+  'a refresh that fails': async (page) => {
+    await open(page)
+    await page.route(/\/site\/alerts/, (route) =>
+      route.fulfill({ status: 502, body: 'Bad Gateway' }),
+    )
+    await page.getByRole('button', { name: 'Refresh Alerts' }).press('Enter')
+    await expect(
+      panel(page, 'Alerts').getByRole('status').first(),
+    ).toContainText('Couldn’t be refreshed.')
+  },
   'a server without it': async (page) => {
     await page.goto('/site/fake?scenario=older-server')
     await page.goto('/?dashboard')
@@ -87,11 +97,54 @@ const states: Record<string, (page: Page) => Promise<void>> = {
   },
 }
 
-for (const [name, show] of Object.entries(states))
+/** Only where there are windows */
+const windowStates: typeof states = {
+  'windows closed and minimized': async (page) => {
+    await open(page)
+    await press(page, 'Close Alerts')
+    await press(page, 'Minimize Reminders')
+    await expect(
+      page
+        .getByRole('list', { name: 'Minimized windows' })
+        .getByRole('button', { name: 'Reminders' }),
+    ).toBeFocused()
+  },
+  'the menu of a window': async (page) => {
+    await open(page)
+    await press(page, 'Menu for Agent activity')
+    await expect(
+      page.getByRole('button', { name: 'Fit to its contents' }),
+    ).toBeVisible()
+  },
+  'moving by keyboard': async (page) => {
+    await open(page)
+    await press(page, 'Menu for Agent activity')
+    await press(page, 'Move with the arrow keys')
+    await expect(page.getByRole('button', { name: 'Done' })).toBeFocused()
+  },
+  'an arrangement that can’t be saved': async (page) => {
+    await open(page, 'dashboard-layout-unsaved')
+    await press(page, 'Tidy up')
+    await expect(page.getByRole('alert')).toContainText('couldn’t be saved', {
+      timeout: 8000,
+    })
+  },
+  'an arrangement changed elsewhere': async (page) => {
+    await open(page, 'dashboard-layout-elsewhere')
+    await press(page, 'Tidy up')
+    await expect(page.getByRole('alert')).toContainText('on another device', {
+      timeout: 8000,
+    })
+  },
+}
+
+for (const [name, show] of Object.entries({ ...states, ...windowStates }))
   for (const colorScheme of ['light', 'dark'] as const)
     test(`${name}, ${colorScheme}: accessible, and nothing sticks out`, async ({
       page,
+      isMobile,
     }) => {
+      test.skip(isMobile && name in windowStates, 'a phone has no windows')
       const problems: string[] = []
       page.on('pageerror', ({ message }) => problems.push(message))
       page.on('console', (message) => {
@@ -134,8 +187,17 @@ test('shows the rest of a long list, and searches it', async ({ page }) => {
   await expect(
     reminders.getByRole('button', { name: 'Load more' }),
   ).toHaveCount(0)
+  // The button is gone, and the focus went to the first of the new ones.
+  await expect(
+    reminders.getByRole('button', { name: /“Reminder 201”/ }),
+  ).toBeFocused()
   await reminders.getByLabel('Search').fill('reminder 229')
   await expect(reminders).toContainText('1 of 230 shown')
+  await reminders.getByLabel('Search').fill('nothing like it')
+  await reminders
+    .getByRole('button', { name: 'Show everything' })
+    .press('Enter')
+  await expect(reminders.getByLabel('Search')).toBeFocused()
   const activity = panel(page, 'Agent activity')
   await activity.getByRole('button', { name: 'Load more' }).press('Enter')
   await expect(activity).toContainText('130 shown')
@@ -152,6 +214,31 @@ test('refreshes by itself as often as the window says', async ({ page }) => {
   await expect.poll(() => asked).toBe(1)
   await page.getByRole('button', { name: 'Refresh Alerts' }).press('Enter')
   await expect.poll(() => asked).toBe(2)
+  // Said only to someone who can't see it
+  await expect(panel(page, 'Alerts').getByRole('status').first()).toHaveText(
+    'Alerts: refreshed.',
+  )
+})
+
+test('what was said of a time is right again after coming back', async ({
+  page,
+}) => {
+  await page.clock.install()
+  await open(page)
+  await expect(panel(page, 'Alerts')).toContainText('From today at')
+  await inView(page, false)
+  await page.clock.setSystemTime(Date.now() + 24 * 3_600_000)
+  await page.route(/\/site\/alerts/, () => {})
+  await inView(page, true)
+  await expect(panel(page, 'Alerts')).toContainText('From yesterday at')
+})
+
+test('an open activity says what it’s about once', async ({ page }) => {
+  await open(page)
+  await page.setViewportSize({ width: 390, height: 800 })
+  const activity = panel(page, 'Agent activity')
+  await activity.locator('button[aria-expanded]').first().press('Enter')
+  await expect(activity.getByText('What:', { exact: true })).toHaveCount(1)
 })
 
 /** Whether the page is in view, as far as it can tell */
@@ -297,6 +384,9 @@ test.describe('windows', () => {
       await press(page, choice)
       await again
       await expect(note).toHaveCount(0)
+      await expect(
+        page.getByRole('heading', { name: 'Dashboard' }),
+      ).toBeFocused()
       await expect(panel(page, 'Alerts')).toHaveCount(again ? 1 : 0)
     }
   })
@@ -507,13 +597,86 @@ test.describe('windows', () => {
     )
     await open(page)
     await expect(panel(page, 'Agent activity').getByRole('alert')).toBeVisible()
+    // A change meanwhile is saved, and the size once it's known too.
+    const first = saving(page)
+    await press(page, 'Close Alerts')
+    await first
+    const second = saving(page)
     fail = false
     await expect(panel(page, 'Agent activity')).toContainText('6 shown', {
       timeout: 10_000,
     })
     const late = await box(page, 'activity')
+    await (await second).response()
     await page.reload()
     await expect(panel(page, 'Agent activity')).toContainText('6 shown')
     await expect.poll(() => box(page, 'activity')).toEqual(late)
+  })
+
+  test('only looking at a window saves nothing', async ({ page }) => {
+    await page.clock.install()
+    await open(page)
+    const all = saves(page)
+    await panel(page, 'Alerts').getByLabel('Search').focus()
+    await page.clock.runFor(5000)
+    expect(all).toEqual([])
+  })
+
+  test('a change is saved while a panel is still loading', async ({ page }) => {
+    await page.route(/\/site\/activity/, () => {})
+    await page.goto('/site/fake?scenario=one')
+    await page.goto('/?dashboard')
+    const saved = saving(page)
+    await press(page, 'Close Alerts')
+    await saved
+  })
+
+  test('signing out waits for a save that’s on its way, and for the next', async ({
+    page,
+  }) => {
+    await open(page)
+    let answer = () => {}
+    const held = new Promise<void>((resolve) => (answer = resolve))
+    await page.route('/site/layout', async (route) => {
+      await held
+      await route.continue()
+    })
+    const first = saving(page)
+    await press(page, 'Close Alerts')
+    await first
+    await press(page, 'Close Reminders')
+    await press(page, 'Sign out')
+    answer()
+    await page.getByRole('link', { name: 'Sign in' }).click()
+    await page.goto('/?dashboard')
+    for (const name of ['Open Alerts', 'Open Reminders'])
+      await expect(page.getByRole('button', { name })).toBeVisible()
+  })
+
+  test('the sign-in ending while it saves is said', async ({ page }) => {
+    await open(page, 'dashboard-signed-out')
+    await press(page, 'Tidy up')
+    await expect(
+      page.getByRole('heading', { name: 'You’ve been signed out' }),
+    ).toBeFocused({ timeout: 8000 })
+  })
+
+  test('how often to refresh counts in a narrow page too', async ({ page }) => {
+    await page.clock.install()
+    await open(page)
+    await press(page, 'Menu for Alerts')
+    await page
+      .getByRole('region', { name: 'Menu for Alerts' })
+      .getByText('Off', { exact: true })
+      .click()
+    await page.setViewportSize({ width: 400, height: 800 })
+    await expect(panel(page, 'Alerts')).toContainText('3 shown')
+    const asked: string[] = []
+    page.on('request', (request) => asked.push(request.url()))
+    await page.clock.runFor(61_000)
+    await expect
+      .poll(() => asked.some((url) => url.includes('/site/requests')))
+      .toBe(true)
+    expect(asked.filter((url) => url.includes('/site/alerts'))).toEqual([])
   })
 })

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 Chris Means
-import { type ReactNode, useMemo, useState } from 'react'
+import { type ReactNode, useMemo, useRef, useState } from 'react'
 import type { Me } from '../api.ts'
 import { Quote } from '../Quote.tsx'
 import { link } from '../styles.ts'
@@ -39,10 +39,16 @@ export function Dashboard({
       })),
     [views, onSignedOut],
   )
+  const title = useRef<HTMLHeadingElement>(null)
+  const answer = (theirs: boolean) => {
+    // The question goes away, and the focus must not go with it.
+    title.current?.focus()
+    choose(theirs)
+  }
   return (
     <div className="canvas-page flex flex-col">
       <header className="flex flex-wrap items-center gap-x-5 gap-y-1 border-b border-line bg-surface px-4 py-2">
-        <h1 tabIndex={-1} className="mr-auto text-xl font-semibold">
+        <h1 ref={title} tabIndex={-1} className="mr-auto text-xl font-semibold">
           Dashboard
         </h1>
         <nav aria-label="Pages" className="flex gap-4 text-sm">
@@ -93,10 +99,10 @@ export function Dashboard({
         <Note>
           Your arrangement was also changed somewhere else, such as on another
           device. Which one do you want?{' '}
-          <button type="button" className={link} onClick={() => choose(true)}>
+          <button type="button" className={link} onClick={() => answer(true)}>
             The one from there
           </button>{' '}
-          <button type="button" className={link} onClick={() => choose(false)}>
+          <button type="button" className={link} onClick={() => answer(false)}>
             This one
           </button>
         </Note>

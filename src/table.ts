@@ -10,6 +10,8 @@ export type Column<Row> = {
   filter?: boolean
   /** Moves into the opened row where there's little room */
   minor?: boolean
+  /** Its details say it already */
+  inDetails?: boolean
 }
 
 /** What the person did with a table. It's kept apart, so it can move with the table. */

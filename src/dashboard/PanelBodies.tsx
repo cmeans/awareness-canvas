@@ -253,7 +253,7 @@ export const AgentActivity = (props: Shared) => (
       },
       { name: 'Who', text: ({ by }) => whoText(by), filter: true },
       { name: 'Did', text: ({ action }) => action, filter: true },
-      { name: 'What', text: entryText, minor: true },
+      { name: 'What', text: entryText, minor: true, inDetails: true },
     ]}
     show={activityShow}
     details={activityDetails}

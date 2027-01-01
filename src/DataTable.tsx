@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 Chris Means
-import { Fragment, type ReactNode, useId } from 'react'
+import { Fragment, type ReactNode, useEffect, useId, useRef } from 'react'
 import { button } from './styles.ts'
 import {
   choices,
@@ -50,6 +50,10 @@ export function DataTable<Row>({
   list = false,
 }: Props<Row>) {
   const here = useId()
+  const all = useRef<HTMLDivElement>(null)
+  const search = useRef<HTMLInputElement>(null)
+  // The rows there were before the person asked for more
+  const before = useRef<ReadonlySet<string>>(null)
   const shown = shownRows(rows, columns, view)
   const narrowed =
     view.search.trim() !== '' || Object.keys(view.filters).length > 0
@@ -65,11 +69,25 @@ export function DataTable<Row>({
         : [...view.open, row],
     })
 
+  useEffect(() => {
+    if (loadingMore || !before.current) return
+    const old = before.current
+    const first = shown.findIndex((row) => !old.has(id(row)))
+    if (first === -1) return
+    before.current = null
+    // The button went away with the last ones, and the focus must not go with it.
+    if (document.activeElement === document.body)
+      all.current
+        ?.querySelectorAll<HTMLElement>('button[data-row]')
+        .item(first)
+        .focus()
+  })
+
   // Filters stay when a refresh leaves no rows, so they can still be taken off.
   if (rows.length === 0 && !narrowed && !onMore) return <p>{empty}</p>
 
   return (
-    <div className="@container">
+    <div ref={all} className="@container">
       <search
         aria-label={name}
         className="flex flex-wrap items-end gap-x-4 gap-y-2"
@@ -77,6 +95,7 @@ export function DataTable<Row>({
         <label className="grow">
           <span className="text-sm text-quiet">Search</span>
           <input
+            ref={search}
             type="search"
             autoComplete="off"
             value={view.search}
@@ -150,7 +169,10 @@ export function DataTable<Row>({
             <button
               type="button"
               className="cursor-pointer text-accent underline underline-offset-2"
-              onClick={() => change({ search: '', filters: {} })}
+              onClick={() => {
+                search.current?.focus()
+                change({ search: '', filters: {} })
+              }}
             >
               Show everything
             </button>
@@ -169,6 +191,7 @@ export function DataTable<Row>({
               <li key={key} className="border-t border-line py-2">
                 <button
                   type="button"
+                  data-row
                   aria-expanded={open}
                   aria-controls={open ? inside : undefined}
                   className="flex w-full cursor-pointer text-left font-medium"
@@ -277,6 +300,7 @@ export function DataTable<Row>({
                         >
                           <button
                             type="button"
+                            data-row
                             aria-expanded={open}
                             aria-controls={open ? inside : undefined}
                             className="cursor-pointer text-left font-semibold"
@@ -301,10 +325,10 @@ export function DataTable<Row>({
                   {open && (
                     <tr id={inside}>
                       <td colSpan={columns.length} className="pr-3 pb-3 pl-5">
-                        {columns.some((column) => column.minor) && (
+                        {columns.some((one) => one.minor && !one.inDetails) && (
                           <dl className="mb-2 @lg:hidden">
                             {columns
-                              .filter((column) => column.minor)
+                              .filter((one) => one.minor && !one.inDetails)
                               .map((column) => (
                                 <div key={column.name}>
                                   <dt className="inline text-quiet">
@@ -335,7 +359,9 @@ export function DataTable<Row>({
           aria-disabled={loadingMore}
           className={`${button} mt-3`}
           onClick={() => {
-            if (!loadingMore) onMore()
+            if (loadingMore) return
+            before.current = new Set(rows.map(id))
+            onMore()
           }}
         >
           {loadingMore ? 'Loading…' : 'Load more'}

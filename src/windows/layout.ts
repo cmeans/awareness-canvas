@@ -20,9 +20,9 @@ export const toLayout = ({ scrolls, opens, order, wins }: Desk): Layout => ({
   order,
   wins: Object.fromEntries(
     Object.entries(wins).map(
-      ([id, { rect, place, open, minimized, every }]) => [
+      ([id, { rect, place, open, minimized, every, fits }]) => [
         id,
-        { rect, place, open, minimized, every },
+        { rect, place, open, minimized, every, ...(fits && { fits: true }) },
       ],
     ),
   ),
@@ -49,6 +49,7 @@ export function readLayout(value: unknown): Layout | null {
         every,
         open: win.open !== false,
         minimized: win.minimized === true,
+        ...(win.fits === true && { fits: true }),
       },
     ])
   }

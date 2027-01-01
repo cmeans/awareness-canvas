@@ -37,6 +37,7 @@ test.each([
   ['a\r\nb\n\nc', 'a\nb\n\nc'],
   ['- a\n    - b', '- a\n    - b'],
   ['a\n\n\n\nb', 'a\n\n[U+000A][U+000A]b'],
+  ['a\n \n  \nb', 'a\n \n  [U+000A]b'],
   ['a' + ' '.repeat(10) + 'b', 'a' + ' '.repeat(8) + '[U+0020][U+0020]b'],
   ['a\tb\u202Ec\u200B', 'a[U+0009]b[U+202E]c[U+200B]'],
 ])('in long text, %j is shown as %j', (text, expected) => {

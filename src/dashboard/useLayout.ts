@@ -22,7 +22,7 @@ export function useLayout(onSignedOut: () => void) {
   const version = useRef<string | null>(null)
   const other = useRef<SavedLayout | null>(null)
   const waiting = useRef<Layout | null>(null)
-  const saving = useRef(false)
+  const saving = useRef<Promise<void>>(null)
   // Saves without a reply, which may have gone through all the same
   const lost = useRef<Layout[]>([])
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -45,13 +45,11 @@ export function useLayout(onSignedOut: () => void) {
     [onSignedOut],
   )
 
-  const save = useCallback(async () => {
-    clearTimeout(timer.current)
+  const saveAll = useCallback(async () => {
     // One at a time: each needs the version the last one got.
-    while (waiting.current && !saving.current) {
+    while (waiting.current) {
       const layout = waiting.current
       waiting.current = null
-      saving.current = true
       try {
         // oxlint-disable-next-line no-await-in-loop -- see above
         version.current = (await saveLayout(version.current, layout)).version
@@ -76,11 +74,15 @@ export function useLayout(onSignedOut: () => void) {
           setState('unsaved')
         }
         return
-      } finally {
-        saving.current = false
       }
     }
   }, [onSignedOut])
+  /** Done once the newest places are saved, or can't be */
+  const save = useCallback(() => {
+    clearTimeout(timer.current)
+    saving.current ??= saveAll().finally(() => (saving.current = null))
+    return saving.current
+  }, [saveAll])
 
   const stopped = state === 'unread' || state === 'elsewhere'
   const change = useCallback(

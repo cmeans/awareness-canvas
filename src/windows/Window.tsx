@@ -87,10 +87,11 @@ export const Window = memo(function Window({
         on.scrollHeight > on.clientHeight ? 'contain' : 'auto'
   })
 
-  const { fits } = win
+  const { fits, place: where } = win
   useLayoutEffect(() => {
     const inside = list.current?.firstElementChild
-    if (!fits || !inside) return
+    // Filling a half or all of the canvas, it's too wide to tell.
+    if (!fits || !inside || where !== 'free') return
     const look = () => {
       // Its contents say so while they're loading.
       if (inside.querySelector('[aria-busy=true]')) return
@@ -107,7 +108,7 @@ export const Window = memo(function Window({
       subtree: true,
     })
     return () => observer.disconnect()
-  }, [fits, id, act])
+  }, [fits, where, id, act])
 
   const around = () => section.current?.closest<HTMLElement>('[data-canvas]')
   /** Where it is on the whole canvas, also when it's placed on the visible part */
@@ -253,7 +254,8 @@ export const Window = memo(function Window({
               )
             }}
             onEnd={(kept) => {
-              if (!kept) act({ do: 'cancel', id, was: keys.was })
+              if (kept) act({ do: 'said', id })
+              else act({ do: 'cancel', id, was: keys.was })
               setKeys(null)
             }}
             onLeave={() => menuButton.current?.focus()}

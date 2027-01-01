@@ -35,6 +35,8 @@ export function PanelTable<Row extends { id: string }>({
     every,
     onSignedOut,
   )
+  // By the person, who wants to hear that it worked
+  const [refreshed, setRefreshed] = useState(false)
   const [, setSeen] = useState(0)
   useEffect(() => {
     // "Today" may have become "yesterday", and a reminder due.
@@ -56,9 +58,19 @@ export function PanelTable<Row extends { id: string }>({
     <>
       <p className="mb-2 flex flex-wrap items-baseline gap-x-3 text-sm text-quiet">
         <span>
-          {failed && (
-            <strong className="text-critical">Couldn’t be refreshed. </strong>
-          )}
+          {/* Not the time, or four panels would speak up every few minutes. */}
+          <output>
+            {failed ? (
+              <strong className="text-critical">
+                <span className="sr-only">{table.name}: </span>
+                Couldn’t be refreshed.{' '}
+              </strong>
+            ) : (
+              refreshed && (
+                <span className="sr-only">{table.name}: refreshed. </span>
+              )
+            )}
+          </output>
           {at && `From ${when(at)}.`}
         </span>
         <button
@@ -67,7 +79,9 @@ export function PanelTable<Row extends { id: string }>({
           aria-label={`Refresh ${table.name}`}
           aria-disabled={loading !== null}
           onClick={() => {
-            if (!loading) void refresh()
+            if (loading) return
+            setRefreshed(false)
+            void refresh().then(() => setRefreshed(true))
           }}
         >
           Refresh

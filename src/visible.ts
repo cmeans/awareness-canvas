@@ -8,7 +8,7 @@ const hidden =
 // In long text, which keeps its line breaks and spaces on the page, those can be seen. Many in a
 // row can't be told from the end of the text.
 const hiddenInLines =
-  /(?!\n)[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800\u{1D159}]|(?<=\n\n)\n|(?! )\p{Zs}|(?<= {8}) |(?<=\p{M}{4})\p{M}/gu
+  /(?!\n)[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800\u{1D159}]|(?<=\n {0,8}\n {0,8})\n|(?! )\p{Zs}|(?<= {8}) |(?<=\p{M}{4})\p{M}/gu
 
 export type Piece = { text: string; hidden: boolean }
 
