@@ -705,34 +705,44 @@ const failures: [string, string, string, string, string][] = [
   ['making a key', 'dev-laptop', 'Make a new key', 'Make the key', '/keys'],
 ]
 for (const [what, name, summary, action, address] of failures)
-  test(`${what} fails after its settings were hidden: they show again`, async ({
-    page,
-  }) => {
-    await open(page)
-    let release = () => {}
-    const held = new Promise<void>((resolve) => (release = resolve))
-    await page.route(`**${address}`, async (route) => {
-      await held
-      await route.fulfill({
-        status: 403,
-        json: { error: { code: 'wrong_code', message: 'It failed.' } },
+  for (const hidden of ['its settings were', 'its form was'])
+    test(`${what} fails after ${hidden} folded away: it shows again`, async ({
+      page,
+    }) => {
+      await open(page)
+      let release = () => {}
+      const held = new Promise<void>((resolve) => (release = resolve))
+      await page.route(`**${address}`, async (route) => {
+        await held
+        await route.fulfill({
+          status: 403,
+          json: { error: { code: 'wrong_code', message: 'It failed.' } },
+        })
       })
+      const card = await manage(page, name)
+      await unfold(card, summary)
+      const code = card.getByLabel('Code from your authenticator app')
+      const withCode = await code.isVisible()
+      if (withCode) await code.fill('000000')
+      const sent = page.waitForRequest(`**${address}`)
+      await card.getByRole('button', { name: action }).first().click()
+      await sent
+      if (hidden === 'its form was') {
+        await unfold(card, summary)
+        await expect(
+          card.getByRole('button', {
+            name: /^(One moment|Cancel this|Turn it)/,
+          }),
+        ).toHaveCount(0)
+      } else {
+        await page.getByRole('button', { name: `Manage “${name}”` }).click()
+        await expect(card).toHaveCount(0)
+      }
+      const other = page.getByLabel('Name', { exact: true })
+      await other.fill('dev-')
+      release()
+      await expect(
+        card.getByRole('alert').filter({ hasText: /failed|code/ }),
+      ).toBeVisible()
+      await expect(other).toBeFocused()
     })
-    const card = await manage(page, name)
-    await unfold(card, summary)
-    const code = card.getByLabel('Code from your authenticator app')
-    const withCode = await code.isVisible()
-    if (withCode) await code.fill('000000')
-    const sent = page.waitForRequest(`**${address}`)
-    await card.getByRole('button', { name: action }).first().click()
-    await sent
-    await page.getByRole('button', { name: `Manage “${name}”` }).click()
-    await expect(card).toHaveCount(0)
-    const other = page.getByLabel('Name', { exact: true })
-    await other.fill('dev-')
-    release()
-    await expect(
-      card.getByRole('alert').filter({ hasText: /failed|code/ }),
-    ).toBeVisible()
-    await expect(other).toBeFocused()
-  })

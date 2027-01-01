@@ -11,8 +11,8 @@ export type Win = {
   /** How wide its contents want it */
   wide: number
   /** Its contents are still to decide how high it is. A new one may also go to a free spot.
-   * A late one's couldn't be loaded yet. */
-  fits: false | 'new' | 'again' | 'late'
+   * A late one's couldn't be loaded yet. One that's `here` was used meanwhile, so it stays. */
+  fits: false | 'new' | 'again' | 'late' | 'here'
   /** Where the person put it. It's shown where `shown` says, which may be less far out. */
   rect: Rect
   place: Place
@@ -243,6 +243,12 @@ function inCanvas(win: Win, c: Size, scrolls: boolean, at: Point): Rect {
 
 /** One that waits for its own place is in nobody's way. */
 const waits = ({ fits }: Win) => fits === 'new' || fits === 'late'
+
+/** The person is using it now, so it mustn't jump away. */
+const used = (win: Win): Pick<Win, 'auto' | 'fits'> => ({
+  auto: undefined,
+  fits: waits(win) ? 'here' : win.fits,
+})
 
 const shared = (a: Rect, b: Rect) =>
   Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) *
@@ -481,11 +487,12 @@ function changed(desk: Desk, action: Action): Desk {
           ? 'The canvas scrolls.'
           : 'Windows stay inside the canvas.',
       }
-    case 'front':
-      if (order.at(-1) === action.id && wins[action.id]?.auto === undefined)
+    case 'front': {
+      const win = wins[action.id] as Win
+      if (order.at(-1) === action.id && win.auto === undefined && !waits(win))
         return desk
-      // The person is using it now, so it mustn't jump away.
-      return set(action.id, { auto: undefined }, { order: onTop(action.id) })
+      return set(action.id, used(win), { order: onTop(action.id) })
+    }
     case 'open':
       return set(
         action.id,
@@ -507,7 +514,7 @@ function changed(desk: Desk, action: Action): Desk {
     case 'place':
       return set(
         action.id,
-        { place: action.place, auto: undefined },
+        { ...used(wins[action.id] as Win), place: action.place },
         { said: `${wins[action.id]?.title} ${placed[action.place]}.` },
       )
     case 'every':
@@ -552,11 +559,15 @@ function changed(desk: Desk, action: Action): Desk {
         },
       )
     case 'cancel':
-      return set(action.id, action.was, {
-        offer: null,
-        dragging: false,
-        said: `${wins[action.id]?.title} is back where it was.`,
-      })
+      return set(
+        action.id,
+        { ...action.was, ...used(action.was) },
+        {
+          offer: null,
+          dragging: false,
+          said: `${wins[action.id]?.title} is back where it was.`,
+        },
+      )
     case 'said':
       return { ...desk, said: whereabouts(desk, wins[action.id] as Win) }
     case 'tidy': {
@@ -628,7 +639,9 @@ function changed(desk: Desk, action: Action): Desk {
     case 'fit': {
       const win = wins[action.id] as Win
       const { h } = action
-      if (!win.fits || (h === null && win.fits === 'late')) return desk
+      const stays = win.fits === 'here'
+      if (!win.fits || (h === null && (stays || win.fits === 'late')))
+        return desk
       if (h === null) return set(action.id, { fits: 'late' })
       const size = (most: number) => ({
         ...win.rect,
@@ -641,10 +654,14 @@ function changed(desk: Desk, action: Action): Desk {
           { fits: false, rect: all },
           { said: whereabouts(desk, { ...win, rect: all }) },
         )
-      if (desk.opens === 'free') return inFreeSpot(desk, action.id, h)
+      if (desk.opens === 'free' && !stays) return inFreeSpot(desk, action.id, h)
+      // In a low canvas it may be shown further up than `rect` says: it stays there.
+      const { x, y } = stays
+        ? shown({ ...win, place: 'free' }, canvas, desk.scrolls)
+        : win.rect
       // Not past the bottom: moved up to fit, it would cover the title bars of the others.
-      const below = Math.max(MIN.h, canvas.h - GAP - win.rect.y)
-      return set(action.id, { fits: false, rect: size(below) })
+      const below = Math.max(MIN.h, canvas.h - GAP - y)
+      return set(action.id, { fits: false, rect: { ...size(below), x, y } })
     }
     case 'load': {
       const { layout } = action

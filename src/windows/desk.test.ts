@@ -222,6 +222,10 @@ const touches: Record<string, (desk: Desk, id: PanelId) => Action[]> = {
       at: desk.at,
     },
   ],
+  'a drag that’s taken back': (desk, id) => [
+    drag(desk, 20, 30, { id, from: at(desk, id), pointer: 200 }),
+    { do: 'cancel', id, was: win(desk, id) },
+  ],
   place: (_, id) => [
     { do: 'place', id, place: 'left' },
     { do: 'place', id, place: 'free' },
@@ -248,6 +252,63 @@ for (const [name, touch] of Object.entries(touches))
           expect(at(all, id), `${w}×${h} ${id}`).toEqual(at(touched, id))
         }
   })
+
+/** The same, with a window whose contents aren't there yet */
+const early: typeof touches = {
+  front: touches.front!,
+  place: touches.place!,
+  'a drag that’s taken back': (desk, id) => [
+    { do: 'front', id },
+    ...touches['a drag that’s taken back']!(desk, id),
+  ],
+  'couldn’t be loaded': (_, id) => [
+    { do: 'fit', id, h: null },
+    { do: 'front', id },
+    { do: 'fit', id, h: null },
+  ],
+}
+for (const [name, touch] of Object.entries(early))
+  test(`one that’s used while it loads stays there: ${name}`, () => {
+    for (const [w, h] of [
+      [640, 300],
+      [1024, 600],
+      [1280, 650],
+      [1920, 980],
+    ] as const)
+      for (const order of orders([...'abcd']))
+        for (const id of order) {
+          const what = `${w}×${h} ${id} in ${order.join('')}`
+          const touched = after(four(w, h), ...touch(four(w, h), id))
+          const { x, y } = at(touched, id)
+          const sized = after(touched, fit(id, 250))
+          expect(at(sized, id), what).toMatchObject({ x, y })
+          expect(win(sized, id).fits, what).toBe(false)
+          const others = order.filter((other) => other !== id)
+          const all = after(sized, ...others.map((other) => fit(other, 500)))
+          expect(at(all, id), what).toEqual(at(sized, id))
+        }
+  })
+
+test('one that’s used while it loads isn’t covered where there’s room', () => {
+  const used = after(four(1920, 980), { do: 'front', id: 'a' })
+  const next = after(used, fit('b', 200), fit('a', 200))
+  const [a, b] = [at(next, 'a'), at(next, 'b')]
+  expect(b.x >= a.x + a.w || b.y >= a.y + a.h).toBe(true)
+})
+
+test('after a reset, nothing is left of how high the contents were', () => {
+  const sizes = (h: number) => [...'abcd'].map((id) => fit(id, h))
+  const fresh = after(four(1280, 650), fit('a', 300))
+  const again = after(
+    four(1280, 650),
+    ...sizes(500),
+    { do: 'reset' },
+    fit('a', 300),
+  )
+  expect(again.wins).toEqual(fresh.wins)
+  const waiting = after(four(1280, 650), ...sizes(500), { do: 'reset' })
+  for (const id of 'abcd') expect(win(waiting, id).auto).toBeUndefined()
+})
 
 test('free spots are the same in a canvas that’s scrolled, only further down', () => {
   for (const [w, h] of [
