@@ -11,6 +11,7 @@ The web site for [mcp-awareness](https://github.com/cmeans/mcp-awareness), start
 - `docs/site-api.md` is the contract with the server. The server side is built in mcp-awareness: agree on a change with its Dev session first. Never build a server here.
 - `fake/api.ts` stands in for the server in development and the browser tests, and is never in the build. Keep it in step with `docs/site-api.md`. `/site/fake` lists its situations: add one for each new state of the page.
 - The maintainer approved the page for agents and keys (`/?agents`) on 2026-12-30. `docs/site-api.md` says what it can do.
+- The maintainer approved the dashboard's first stage (`/?dashboard`) on 2027-01-01: four panels in windows, without a chat. It becomes the front page once it has proven itself.
 - `docs/design.md` is the wider design. Build nothing else from it until the maintainer approves it.
 
 ## Commands

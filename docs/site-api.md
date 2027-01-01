@@ -22,6 +22,8 @@ Only a browser sign-in made on the site counts here. The server refuses agents' 
 { "name": "Chris", "codes_set_up": true, "approvals_locked_until": null, "agents": true }
 ```
 
+A server with the calls for the dashboard will also say `"dashboard": true`.
+
 A server without a key for codes leaves `codes_set_up` and `approvals_locked_until` out: a missing `codes_set_up` means false, and a missing `approvals_locked_until` means null.
 
 `approvals_locked_until` is a time while codes are stopped after five wrong ones in a row, and otherwise null. Everything that takes a code shares that count.
@@ -143,6 +145,25 @@ Ordinary links and form posts, not calls from a script:
 - A sign-in lasts 7 days.
 - When signing in goes wrong, the server shows a small page of its own, with a link to try again.
 
+## The dashboard (agreed, not built yet)
+
+Agreed between the Dev sessions on 2027-01-01. The server doesn't have these calls yet: `GET /site/me` will say `"dashboard": true` once it does.
+
+| Call | Reply |
+|---|---|
+| `GET /site/alerts` | A list: active alerts, newest first |
+| `GET /site/reminders?state=pending` | A list: the soonest due first, those without a time last. Without `state`, every open one: pending, fired, active and snoozed |
+| `GET /site/activity` | `{"entries": [...], "has_more": false}`, newest first. Changes and actions, and reads too with `?reads=true` |
+| `GET /site/layout` | `{"version": "...", "layout": {...}}`, or both null if there's none |
+| `PUT /site/layout` with the version it had and the new layout | The same, as it is now |
+
+- Alerts and reminders take `limit` (at most 100) and `offset`, and say how many there are in all: `{"entries": [...], "has_more": false, "total": 212}`. Activity has no `total`. Its reply has the cursor for the next part in `next` (null at the end), to send as `before` instead of `offset`.
+- Reading through these calls isn't logged as reading the entries.
+- An alert has `id`, `source`, `level`, `message`, `created`, `updated` and `suppressed`.
+- A reminder has `id`, `goal`, `state`, `urgency`, `due` (or null), `source`, `tags`, `created`, `updated`, `created_by` and `updated_by`, like `requested_by` above. One that's past due can still be `pending`, so the page goes by the time.
+- An activity has `time`, `by` (from the sign-in, or null), `action` (`read`, `created`, `updated`, `deleted`, `restored`, `purged` or `acted`), `detail` (the agent's own words, for `acted`), `tool` (for reads) and `entry`: its `id`, `type` and text, without the text if it's in the trash, and null if it's gone. Reads from before the server had these calls have no `by`.
+- Layouts are Awareness records of the person. They hold places, sizes and settings, at most 32 KiB, and never bring in a panel that the person didn't accept. The page saves a few seconds after the last change. If another device saved since, `PUT` gets a 409 `layout_changed` with the `version` and `layout` as they are now.
+
 ## Errors
 
 A 4xx or 5xx status, with:
@@ -163,7 +184,7 @@ Some replies don't have this body: a refused `Origin`, an unknown address or met
 | `code_needed` | 409 | `setup` came without a code, or with only spaces or hyphens, and codes are already set up. Not a wrong try | |
 | `setup_ended` | 409 | `confirm` came with no setup started, or too late. Not a wrong try | |
 | `codes_unreadable` | 409 | The server's key for codes was changed or lost, so none can work. Whoever runs the server has to reset them. Any call with a code can get this | |
-| `bad_request` | 400 | A list call without a valid `state`, `limit` (at most 100) or `offset`, or a body that didn't arrive whole | |
+| `bad_request` | 400 | A list call without a valid `state`, `limit` (at most 100) or `offset`, a layout over 32 KiB, or a body that didn't arrive whole | |
 | `wrong_code` | 403 | The code didn't match, or was used before (but see `code_used`). An empty one isn't counted | `tries_left` |
 | `bad_name` | 400 | An agent can't have this name | |
 | `name_taken` | 409 | There's already an agent with this name | |
@@ -174,6 +195,7 @@ Some replies don't have this body: a refused `Origin`, an unknown address or met
 | `not_found` | 404 | This person has no such request, agent or key | |
 | `not_waiting` | 409 | Already answered, canceled or expired | `request`, as it is now |
 | `unavailable` | 503 | The server can't answer right now. After an approve or decline, it may still have gone through: ask for the request again before trying again. The same goes for no reply at all | |
+| `layout_changed` | 409 | Another device saved its arrangement of the dashboard since | `version` and `layout`, as they are now |
 | `action_failed` | 500 | The code was right, but the action failed. Nothing was changed and the request is still waiting | |
 
 ## The page itself
@@ -182,7 +204,8 @@ The server hands out this repo's build, plain files, from the same address.
 
 - `/` is the page. `/?request={id}` opens one request: notifications link to that. Anyone can write such a link, so the page takes only a well-formed id (a UUID) from it and shows "not found" for the rest.
 - `/?codes` is where codes and backup codes are set up.
-- `/?agents` is where agents and their keys are managed. The page adds nothing else to the address.
+- `/?agents` is where agents and their keys are managed.
+- `/?dashboard` is the dashboard. The page adds nothing else to the address.
 - The page loads nothing from other addresses and has no inline scripts or styles, so the server sends the `Content-Security-Policy` in [vite.config.ts](../vite.config.ts). The browser tests run under it.
 - Files under `/assets/` have a fingerprint in their names and can be cached for good. `index.html` is sent with `Cache-Control: no-store`: otherwise the browser's Back button could bring back a page that showed backup codes or a key.
 

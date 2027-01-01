@@ -1,0 +1,134 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 Chris Means */
+.canvas {
+  background-image: radial-gradient(var(--line) 1px, transparent 1px);
+  background-position: 12px 12px;
+  background-size: 24px 24px;
+}
+.window-front,
+.window-menu {
+  box-shadow: 0 12px 40px light-dark(rgb(20 26 38 / 0.22), rgb(0 0 0 / 0.7));
+}
+.window-back {
+  box-shadow: 0 3px 12px light-dark(rgb(20 26 38 / 0.1), rgb(0 0 0 / 0.5));
+}
+/* When it's scrolled to */
+[data-window] {
+  scroll-margin: 12px;
+}
+.window-button {
+  display: grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  cursor: pointer;
+  place-items: center;
+  border-radius: 0.5rem;
+  color: var(--quiet);
+  &:hover {
+    background: var(--line);
+    color: var(--text);
+  }
+  &:focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: -3px;
+  }
+}
+.window-choice {
+  display: flex;
+  min-height: 2.25rem;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  padding-inline: 0.5rem;
+  font-size: 0.875rem;
+  white-space: nowrap;
+  &:has(:checked) {
+    border-color: var(--accent);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  &:has(:focus-visible) {
+    outline: 3px solid var(--accent);
+    outline-offset: 1px;
+  }
+  @media (pointer: coarse) {
+    min-height: 2.75rem;
+  }
+}
+
+/* Mostly outside the window, so that they aren't over its scroll bar or buttons. */
+.window-handle {
+  --out: -8px;
+  --thick: 12px;
+  --corner: 22px;
+  position: absolute;
+  touch-action: none;
+  user-select: none;
+  @media (pointer: coarse) {
+    --out: -16px;
+    --thick: 22px;
+    --corner: 36px;
+  }
+  &[data-edges='n'],
+  &[data-edges='s'] {
+    right: 8px;
+    left: 8px;
+    height: var(--thick);
+    cursor: ns-resize;
+  }
+  &[data-edges='e'],
+  &[data-edges='w'] {
+    top: 8px;
+    bottom: 8px;
+    width: var(--thick);
+    cursor: ew-resize;
+  }
+  &[data-edges='ne'],
+  &[data-edges='nw'],
+  &[data-edges='se'],
+  &[data-edges='sw'] {
+    width: var(--corner);
+    height: var(--corner);
+  }
+  &[data-edges='nw'],
+  &[data-edges='se'] {
+    cursor: nwse-resize;
+  }
+  &[data-edges='ne'],
+  &[data-edges='sw'] {
+    cursor: nesw-resize;
+  }
+  &[data-edges^='n'] {
+    top: var(--out);
+  }
+  &[data-edges^='s'] {
+    bottom: var(--out);
+  }
+  &[data-edges$='e'] {
+    right: var(--out);
+  }
+  &[data-edges$='w'] {
+    left: var(--out);
+  }
+}
+
+/* Under the button that opens it. A browser that can't do that shows it in the middle. */
+@supports (position-area: bottom) {
+  .window-menu {
+    margin: 4px 0;
+    position-area: bottom span-left;
+    position-try-fallbacks:
+      flip-inline,
+      flip-block,
+      flip-block flip-inline;
+  }
+}
+
+/* The page with the canvas: as high as the screen, where windows fit. See Canvas.tsx. */
+@media (min-width: 640px) and (min-height: 400px) {
+  .canvas-page {
+    height: 100dvh;
+    overflow: hidden;
+  }
+}

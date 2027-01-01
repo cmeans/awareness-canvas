@@ -5,6 +5,7 @@ import {
   type ApprovalRequest,
   asksForAgents,
   asksForCodes,
+  asksForDashboard,
   getMe,
   getRequest,
   getRequests,
@@ -15,6 +16,7 @@ import {
 import markDark from './assets/mark-dark.svg'
 import markLight from './assets/mark-light.svg'
 import { Codes } from './Codes.tsx'
+import { Dashboard } from './dashboard/Dashboard.tsx'
 import { Earlier } from './Earlier.tsx'
 import { Quote } from './Quote.tsx'
 import { RequestCard } from './RequestCard.tsx'
@@ -76,6 +78,8 @@ function unlessMissing(error: unknown) {
 export function App() {
   const codes = asksForCodes(window.location.search)
   const agents = !codes && asksForAgents(window.location.search)
+  const dashboard =
+    !codes && !agents && asksForDashboard(window.location.search)
   const [page, setPage] = useState<Page>({ at: 'loading' })
   const [retrying, setRetrying] = useState(false)
   const [, setSeen] = useState(0)
@@ -125,14 +129,26 @@ export function App() {
       // "Today" may have become "yesterday".
       setSeen((times) => times + 1)
       // On the codes page the person may be back from their app too.
-      if (page.at === 'ready' && waiting === 0 && !codes && !agents)
+      if (
+        page.at === 'ready' &&
+        waiting === 0 &&
+        !codes &&
+        !agents &&
+        !dashboard
+      )
         void reload()
     }
     document.addEventListener('visibilitychange', back)
     return () => document.removeEventListener('visibilitychange', back)
-  }, [page.at, waiting, codes, agents, reload])
+  }, [page.at, waiting, codes, agents, dashboard, reload])
 
   const lockedUntil = page.at === 'ready' ? page.me.lockedUntil : null
+  const signedOut = useCallback(
+    (lost: 'answer' | 'change' | null) =>
+      setPage({ at: 'signed-out-later', lost }),
+    [],
+  )
+  const signedOutHere = useCallback(() => signedOut(null), [signedOut])
   const changeMe = useCallback((changes: Partial<Me>) => {
     setPage((now) =>
       now.at === 'ready' ? { ...now, me: { ...now.me, ...changes } } : now,
@@ -200,7 +216,15 @@ export function App() {
   if (page.at !== 'ready') {
     const id = linkedId(window.location.search)
     const back = encodeURIComponent(
-      codes ? '/?codes' : agents ? '/?agents' : id ? `/?request=${id}` : '/',
+      codes
+        ? '/?codes'
+        : agents
+          ? '/?agents'
+          : dashboard
+            ? '/?dashboard'
+            : id
+              ? `/?request=${id}`
+              : '/',
     )
     return (
       <Frame>
@@ -229,8 +253,6 @@ export function App() {
   }
 
   const { me, requests, hasMore, missing } = page
-  const signedOut = (lost: 'answer' | 'change' | null) =>
-    setPage({ at: 'signed-out-later', lost })
   if (codes) {
     return (
       <Frame me={me}>
@@ -251,6 +273,26 @@ export function App() {
           onMe={changeMe}
           onSignedOut={(changing) => signedOut(changing ? 'change' : null)}
         />
+      </Frame>
+    )
+  }
+  if (dashboard) {
+    return me.dashboard ? (
+      <Dashboard me={me} onSignedOut={signedOutHere} />
+    ) : (
+      <Frame me={me}>
+        <div className={card()}>
+          <h1 ref={title} tabIndex={-1} className="text-2xl font-semibold">
+            There’s no dashboard here yet
+          </h1>
+          <p className="mt-2">
+            This Awareness is from before the dashboard. It comes with an
+            update.
+          </p>
+          <a href="/" className={`${link} mt-4 inline-block`}>
+            See what needs your approval
+          </a>
+        </div>
       </Frame>
     )
   }
@@ -332,6 +374,13 @@ export function App() {
             Codes and backup codes
           </a>
         </p>
+        {me.dashboard && (
+          <p className="mt-3">
+            <a href="/?dashboard" className={link}>
+              Dashboard
+            </a>
+          </p>
+        )}
         {me.agents && (
           <p className="mt-3">
             <a href="/?agents" className={link}>

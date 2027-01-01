@@ -61,6 +61,7 @@ test('codes count as not set up until the server says they are', async () => {
     codesSetUp: false,
     lockedUntil: null,
     agents: false,
+    dashboard: false,
   })
 })
 
