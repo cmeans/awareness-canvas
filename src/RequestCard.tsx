@@ -10,8 +10,11 @@ import {
   Refused,
 } from './api.ts'
 import { CodeField } from './CodeField.tsx'
+import { mayTakeFocus } from './focus.ts'
 import { outcome } from './outcome.ts'
 import { button, card, link, mainButton } from './styles.ts'
+import { useHold } from './useHold.tsx'
+import { useKeepTrying } from './waiting.ts'
 import { when } from './when.ts'
 import { Who } from './Who.tsx'
 import { isEmptyCode, usedCode, wrongCode } from './wrongCode.ts'
@@ -23,8 +26,8 @@ type Props = {
   me: Me
   onChange: (request: ApprovalRequest) => void
   onMe: (changes: Partial<Me>) => void
-  onSignedOut: () => void
-  onCheck: () => void
+  /** Whether an answer was refused because of it */
+  onSignedOut: (answering: boolean) => void
 }
 
 /** A request, and the answer to it. */
@@ -34,17 +37,20 @@ export function RequestCard({
   onChange,
   onMe,
   onSignedOut,
-  onCheck,
 }: Props) {
   const ids = useId()
   const [code, setCode] = useState('')
   const [backup, setBackup] = useState(false)
   const [busy, setBusy] = useState(false)
   const sending = useRef(false)
+  const hold = useHold()
   const [problem, setProblem] = useState<Problem | null>(null)
   // No clear answer came, so nobody here knows whether it happened.
   const [unsure, setUnsure] = useState(false)
+  const newestLook = useRef(0)
+  const [check, setCheck] = useState<'none' | 'asking' | 'failed'>('none')
   const [takeFocus, setTakeFocus] = useState(false)
+  const [news, setNews] = useState('')
   const section = useRef<HTMLElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const input = useRef<HTMLInputElement>(null)
@@ -75,17 +81,40 @@ export function RequestCard({
     }
   }, [waiting, request.id, request.expires, onChange])
 
-  async function answer(send: () => Promise<ApprovalRequest>) {
+  const mayFocus = () => mayTakeFocus(section.current)
+  /** Shows how the request is now. */
+  function show(after: ApprovalRequest) {
+    const take = mayFocus()
+    setTakeFocus(take)
+    // A screen reader that's elsewhere on the page hears it instead.
+    if (!take)
+      setNews(
+        `Request ${after.number}: ${outcome[after.state] ?? 'Not waiting any more'}`,
+      )
+    onChange(after)
+  }
+  const focusHeading = () => {
+    if (mayFocus()) heading.current?.focus()
+  }
+
+  async function answer(
+    send: () => Promise<ApprovalRequest>,
+    withCode = false,
+  ) {
     if (sending.current) return
     sending.current = true
     setBusy(true)
     setProblem(null)
-    try {
-      const after = await send()
-      setTakeFocus(true)
-      onChange(after)
-    } catch (error) {
-      explain(error)
+    const notSent = await hold.ready(withCode)
+    if (notSent) {
+      setProblem(notSent)
+      if (notSent.withCode && mayFocus()) input.current?.focus()
+    } else {
+      try {
+        show(await send())
+      } catch (error) {
+        explain(error)
+      }
     }
     sending.current = false
     setBusy(false)
@@ -97,22 +126,22 @@ export function RequestCard({
       if (!(error instanceof Refused || error instanceof NoAnswer))
         console.error(error)
       setUnsure(true)
-      heading.current?.focus()
+      focusHeading()
       return
     }
     switch (error.code) {
       case 'signed_out':
-        onSignedOut()
+        onSignedOut(true)
         return
       case 'codes_not_set_up':
         onMe({ codesSetUp: false })
-        heading.current?.focus()
+        focusHeading()
         return
       case 'locked':
         // By this device's clock it may be over already. Then only the server knows.
         if (error.until !== null && Date.parse(error.until) > Date.now()) {
           onMe({ lockedUntil: error.until })
-          heading.current?.focus()
+          focusHeading()
         } else {
           setProblem({
             text: 'There were too many wrong codes, so approving is stopped for up to 15 minutes. Try again later.',
@@ -120,14 +149,11 @@ export function RequestCard({
         }
         return
       case 'not_waiting':
-        if (error.request) {
-          setTakeFocus(true)
-          onChange(error.request)
-        } else setUnsure(true)
+        if (error.request) show(error.request)
+        else setUnsure(true)
         return
       case 'not_found':
-        setTakeFocus(true)
-        onChange({ ...request, state: 'gone' })
+        show({ ...request, state: 'gone' })
         return
       case 'code_used':
         setProblem({ text: usedCode, withCode: true })
@@ -147,11 +173,38 @@ export function RequestCard({
     }
   }
 
+  /** Sees what became of it. Only this one, as another may be held. */
+  async function look() {
+    const mine = ++newestLook.current
+    try {
+      const now = await getRequest(request.id)
+      // An older one can still be on its way, and no longer counts.
+      if (mine !== newestLook.current) return
+      setCheck('none')
+      if (now.state !== 'waiting') {
+        show(now)
+        return
+      }
+      setUnsure(false)
+      setProblem({ text: 'It’s still waiting, so you can answer it again.' })
+      focusHeading()
+    } catch (error) {
+      if (mine !== newestLook.current) return
+      if (error instanceof Refused && error.code === 'signed_out')
+        onSignedOut(false)
+      else if (error instanceof Refused && error.code === 'not_found') {
+        setCheck('none')
+        show({ ...request, state: 'gone' })
+      } else setCheck('failed')
+    }
+  }
+  useKeepTrying(check === 'failed', look)
+
   function submit() {
     if (sending.current) return
     const typed = code.trim()
     setCode('')
-    if (!isEmptyCode(typed)) void answer(() => approve(request.id, typed))
+    if (!isEmptyCode(typed)) void answer(() => approve(request.id, typed), true)
     else {
       setProblem({ text: 'Type a code first.', withCode: true })
       input.current?.focus()
@@ -169,6 +222,7 @@ export function RequestCard({
       aria-labelledby={`${ids}-title ${ids}-request ${ids}-number`}
       className={card(waiting && request.destructive)}
     >
+      <output className="sr-only">{news}</output>
       {request.destructive && (
         <p className="mb-2 font-semibold text-critical">
           <span aria-hidden="true">⚠ </span>
@@ -221,8 +275,23 @@ export function RequestCard({
           <p>
             This may or may not have gone through. Check before you try again.
           </p>
-          <button type="button" className={`${button} mt-3`} onClick={onCheck}>
-            Check now
+          {check === 'failed' && (
+            <p className="mt-2">
+              Awareness isn’t answering. It may be restarting. This page keeps
+              trying.
+            </p>
+          )}
+          <button
+            type="button"
+            className={`${button} mt-3`}
+            aria-disabled={check === 'asking'}
+            onClick={() => {
+              if (check === 'asking') return
+              setCheck('asking')
+              void look()
+            }}
+          >
+            {check === 'asking' ? 'One moment…' : 'Check now'}
           </button>
         </div>
       )}
@@ -269,10 +338,12 @@ export function RequestCard({
           <p
             id={`${ids}-problem`}
             role="alert"
+            tabIndex={-1}
             className="font-medium text-critical not-empty:mt-2"
           >
             {problem?.text}
           </p>
+          {hold.notice}
           <div className="mt-4 flex flex-wrap justify-between gap-3">
             <button
               type="button"

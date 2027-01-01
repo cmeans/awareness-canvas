@@ -66,6 +66,20 @@ export async function getMe(): Promise<Me> {
   }
 }
 
+/**
+ * Whether the server answers, and its database too. What a proxy in front says instead,
+ * such as a 502, doesn't count. Any other reply in the server's own format does.
+ */
+export async function isThere(): Promise<boolean> {
+  try {
+    // Shorter than for other calls, as there's always a next try.
+    await call('/site/me', undefined, 10_000)
+    return true
+  } catch (error) {
+    return error instanceof Refused && error.code !== 'unavailable'
+  }
+}
+
 export async function getRequests(
   state: 'waiting' | 'answered',
   limit: number,
@@ -197,13 +211,14 @@ const path = (id: string) => `/site/requests/${encodeURIComponent(id)}`
 async function call(
   address: string,
   body?: object,
-): Promise<Record<string, unknown>> {
   // The server gives up on its own database after 20 seconds, and says so.
+  patience = 30_000,
+): Promise<Record<string, unknown>> {
   let response: Response
   let reply: unknown
   try {
     response = await fetch(address, {
-      signal: AbortSignal.timeout(30_000),
+      signal: AbortSignal.timeout(patience),
       ...(body && {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

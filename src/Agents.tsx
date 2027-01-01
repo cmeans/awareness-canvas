@@ -24,8 +24,11 @@ import {
 } from './api.ts'
 import { CodeForm } from './CodeForm.tsx'
 import { CopyButton } from './CopyButton.tsx'
+import { mayTakeFocus } from './focus.ts'
 import { Quote } from './Quote.tsx'
 import { button, card, link, mainButton } from './styles.ts'
+import { type Hold, notYourTurn, useHold } from './useHold.tsx'
+import { useKeepTrying } from './waiting.ts'
 import { when } from './when.ts'
 import { maybeNotYou } from './wrongCode.ts'
 
@@ -39,7 +42,8 @@ const kinds: Record<string, string> = {
 type Props = {
   me: Me
   onMe: (changes: Partial<Me>) => void
-  onSignedOut: () => void
+  /** Whether a change was refused because of it */
+  onSignedOut: (changing: boolean) => void
 }
 
 /** What every form here needs. One answer at a time for the whole page. */
@@ -49,6 +53,8 @@ type Shared = {
   onBusy: (busy: boolean) => void
   onSignedOut: () => void
 }
+
+type News = { text: string; takeFocus: boolean }
 
 type List = { agents: Agent[]; address: string | null }
 
@@ -61,11 +67,12 @@ export function Agents({ me, onMe, onSignedOut }: Props) {
     key: string
     entry: Key
   } | null>(null)
-  /** What just happened to an agent, shown with it. It takes the focus. */
-  const [news, setNews] = useState<{ id: string; text: string } | null>(null)
+  /** What just happened to an agent, shown with it */
+  const [news, setNews] = useState<(News & { id: string }) | null>(null)
   const sendingRef = useRef(false)
   const [busy, setBusy] = useState(false)
   const title = useRef<HTMLHeadingElement>(null)
+  const failedBefore = useRef(false)
 
   // Goes up whenever the list changes here or is asked for again
   const changes = useRef(0)
@@ -82,7 +89,8 @@ export function Agents({ me, onMe, onSignedOut }: Props) {
         return true
       }
     } catch (error) {
-      if (error instanceof Refused && error.code === 'signed_out') onSignedOut()
+      if (error instanceof Refused && error.code === 'signed_out')
+        onSignedOut(false)
       else setList((now) => (typeof now === 'string' ? 'failed' : now))
       return false
     }
@@ -91,6 +99,18 @@ export function Agents({ me, onMe, onSignedOut }: Props) {
   useEffect(() => {
     if (me.agents) void loadRef.current()
   }, [me.agents])
+  useKeepTrying(list === 'failed', load)
+  const listed = typeof list !== 'string'
+  useEffect(() => {
+    // "Try again" is gone, and the focus with it.
+    if (
+      listed &&
+      failedBefore.current &&
+      document.activeElement === document.body
+    )
+      title.current?.focus()
+    if (list !== 'loading') failedBefore.current = list === 'failed'
+  }, [list, listed])
 
   const showsKey = made !== null
   const before = useRef(showsKey)
@@ -177,7 +197,12 @@ export function Agents({ me, onMe, onSignedOut }: Props) {
     )
   }
 
-  const shared = { sendingRef, busy, onBusy: setBusy, onSignedOut }
+  const shared = {
+    sendingRef,
+    busy,
+    onBusy: setBusy,
+    onSignedOut: () => onSignedOut(true),
+  }
   const changeAgents = (to: (agents: Agent[]) => Agent[]) => {
     changes.current += 1
     setList((now) =>
@@ -219,7 +244,7 @@ export function Agents({ me, onMe, onSignedOut }: Props) {
       {list === 'failed' && (
         <>
           <p role="alert" className="mt-5">
-            Your agents couldn’t be loaded.
+            Your agents couldn’t be loaded. This page keeps trying.
           </p>
           <button
             type="button"
@@ -245,7 +270,7 @@ export function Agents({ me, onMe, onSignedOut }: Props) {
                 onMe={onMe}
                 shared={shared}
                 news={news?.id === agent.id ? news : null}
-                onNews={(text) => setNews({ id: agent.id, text })}
+                onNews={(now) => setNews({ id: agent.id, ...now })}
                 onChange={(to) => changeAgent(agent.id, to)}
                 onReload={load}
                 onMade={(key, entry) => {
@@ -262,13 +287,17 @@ export function Agents({ me, onMe, onSignedOut }: Props) {
           </div>
           <AddAgent
             shared={shared}
-            onAdded={(agent) => {
+            onAdded={(agent, takeFocus) => {
               changeAgents((agents) =>
                 [...agents, agent].toSorted((a, b) =>
                   a.name < b.name ? -1 : 1,
                 ),
               )
-              setNews({ id: agent.id, text: 'Added. Now make a key for it.' })
+              setNews({
+                id: agent.id,
+                text: 'Added. Now make a key for it.',
+                takeFocus,
+              })
             }}
             onReload={load}
           />
@@ -371,8 +400,8 @@ type CardProps = {
   me: Me
   onMe: (changes: Partial<Me>) => void
   shared: Shared
-  news: { text: string } | null
-  onNews: (text: string) => void
+  news: News | null
+  onNews: (news: News) => void
   onChange: (to: (agent: Agent) => Agent) => void
   /** See how things are now, and say whether that worked */
   onReload: () => Promise<boolean>
@@ -385,7 +414,7 @@ function AgentCard({
   onMe,
   shared,
   news,
-  onNews,
+  onNews: tell,
   onChange,
   onReload,
   onMade,
@@ -393,9 +422,12 @@ function AgentCard({
   const id = useId()
   const [days, setDays] = useState(90)
   const title = useRef<HTMLHeadingElement>(null)
+  const section = useRef<HTMLElement>(null)
+  const onNews = (text: string) =>
+    tell({ text, takeFocus: mayTakeFocus(section.current) })
   useEffect(() => {
     // The button that was pressed is gone, or the agent is new.
-    if (news) title.current?.focus()
+    if (news?.takeFocus) title.current?.focus()
   }, [news])
 
   const codeForm = {
@@ -428,7 +460,7 @@ function AgentCard({
     )
 
   return (
-    <section className={card()} aria-labelledby={`${id}-name`}>
+    <section ref={section} className={card()} aria-labelledby={`${id}-name`}>
       <h2
         id={`${id}-name`}
         ref={title}
@@ -637,11 +669,19 @@ function Action({
   onRun: () => Promise<void>
 }) {
   const [problem, setProblem] = useState('')
+  // It's over.
+  if (problem === notYourTurn && !shared.busy) setProblem('')
+  const hold = useHold()
   return (
     <>
-      <p role="alert" className="font-medium text-critical not-empty:mt-2">
+      <p
+        role="alert"
+        tabIndex={-1}
+        className="font-medium text-critical not-empty:mt-2"
+      >
         {problem}
       </p>
+      {hold.notice}
       <button
         type="button"
         className={`${mainButton(destructive)} my-2`}
@@ -649,7 +689,8 @@ function Action({
         onClick={() =>
           send(
             shared,
-            setProblem,
+            hold,
+            (text) => setProblem(text),
             onRun,
             async () =>
               'No clear answer came back. Try again: doing it twice does no harm.',
@@ -668,18 +709,25 @@ function AddAgent({
   onReload,
 }: {
   shared: Shared
-  onAdded: (agent: Agent) => void
+  onAdded: (agent: Agent, takeFocus: boolean) => void
   onReload: () => Promise<boolean>
 }) {
   const id = useId()
   const [name, setName] = useState('')
   const [kind, setKind] = useState('ai-agent')
   const [problem, setProblem] = useState('')
+  // It's over.
+  if (problem === notYourTurn && !shared.busy) setProblem('')
+  // Whether the problem is the name
+  const [badName, setBadName] = useState(false)
+  const hold = useHold()
+  const form = useRef<HTMLFormElement>(null)
   const input = useRef<HTMLInputElement>(null)
   return (
     <section className={`${card()} mt-5`}>
       <h2 className="text-xl font-semibold">Add an agent</h2>
       <form
+        ref={form}
         noValidate
         className="mt-2"
         onSubmit={(event) => {
@@ -687,19 +735,24 @@ function AddAgent({
           const typed = name.trim()
           if (typed === '') {
             setProblem('Type a name first.')
+            setBadName(true)
             input.current?.focus()
             return
           }
           void send(
             shared,
-            (text) => {
+            hold,
+            (text, notSent = false) => {
               setProblem(text)
-              if (text) input.current?.focus()
+              setBadName(text !== '' && !notSent)
+              if (text && !notSent && mayTakeFocus(form.current))
+                input.current?.focus()
             },
             async () => {
               const agent = await addAgent(typed, kind)
-              setName('')
-              onAdded(agent)
+              // Unless the next one was typed already
+              setName((now) => (now.trim() === typed ? '' : now))
+              onAdded(agent, mayTakeFocus(form.current))
             },
             async () =>
               (await onReload())
@@ -719,12 +772,16 @@ function AddAgent({
           id={`${id}-name`}
           ref={input}
           value={name}
-          onChange={(event) => setName(event.target.value)}
+          onChange={(event) => {
+            // What's held has the old one.
+            hold.stop()
+            setName(event.target.value)
+          }}
           autoComplete="off"
           autoCapitalize="off"
           autoCorrect="off"
           spellCheck={false}
-          aria-invalid={problem !== ''}
+          aria-invalid={badName}
           aria-describedby={`${id}-hint ${id}-problem`}
           className={`${field} font-mono`}
         />
@@ -734,7 +791,10 @@ function AddAgent({
         <select
           id={`${id}-kind`}
           value={kind}
-          onChange={(event) => setKind(event.target.value)}
+          onChange={(event) => {
+            hold.stop()
+            setKind(event.target.value)
+          }}
           className={field}
         >
           <option value="ai-agent">AI agent</option>
@@ -744,10 +804,12 @@ function AddAgent({
         <p
           id={`${id}-problem`}
           role="alert"
+          tabIndex={-1}
           className="font-medium text-critical not-empty:mt-2"
         >
           {problem}
         </p>
+        {hold.notice}
         <button
           type="submit"
           className={`${mainButton()} mt-4`}
@@ -775,17 +837,24 @@ const words: Record<string, string> = {
 /** Does one thing at a time, and says what went wrong. */
 async function send(
   { sendingRef, onBusy, onSignedOut }: Shared,
-  onProblem: (text: string) => void,
+  hold: Hold,
+  onProblem: (text: string, notSent?: boolean) => void,
   run: () => Promise<void>,
   /** What to say when it may or may not have happened */
   unsure: () => Promise<string>,
 ) {
-  if (sendingRef.current) return
+  if (sendingRef.current) {
+    if (!hold.isMine()) onProblem(notYourTurn, true)
+    return
+  }
   sendingRef.current = true
+  hold.setMine(true)
   onBusy(true)
   onProblem('')
   try {
-    await run()
+    const notSent = await hold.ready()
+    if (notSent) onProblem(notSent.text, true)
+    else await run()
   } catch (error) {
     if (error instanceof Refused && error.code === 'signed_out') onSignedOut()
     else if (isUnsure(error)) {
@@ -796,5 +865,6 @@ async function send(
       onProblem(words[error.code] ?? error.message)
   }
   sendingRef.current = false
+  hold.setMine(false)
   onBusy(false)
 }

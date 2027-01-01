@@ -26,6 +26,8 @@ A server without a key for codes leaves `codes_set_up` and `approvals_locked_unt
 
 `approvals_locked_until` is a time while codes are stopped after five wrong ones in a row, and otherwise null. Everything that takes a code shares that count.
 
+The page also asks this right before it sends a change, to see whether the server is there. With no reply, one that isn't JSON (such as a proxy's 502) or `unavailable`, it holds the change and asks again, for about two minutes. It never sends a change twice by itself, and never holds a code: it asks for a new one.
+
 `agents` says that the server has the calls for agents and their keys. An older one leaves it out.
 
 ## Requests

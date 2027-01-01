@@ -56,6 +56,9 @@ type World = {
     | 'no-key'
   /** How many times the page is told the server is down before things work */
   silent: number
+  /** When nobody answers, in seconds after this was chosen, as while the server restarts */
+  away?: [from: number, to: number]
+  chosen: number
 }
 
 const minutes = (count: number) =>
@@ -233,6 +236,14 @@ const scenarios: Record<
   ],
   lost: ['The answer gets lost on the way', () => ({ trouble: 'lost' })],
   down: ['Awareness can’t be reached at first', () => ({ silent: 2 })],
+  restart: [
+    'Awareness restarts: it’s away from 10 to 40 seconds after you choose this',
+    () => ({ away: [10, 40] }),
+  ],
+  stops: [
+    'Awareness stops 10 seconds after you choose this, and stays away',
+    () => ({ away: [10, Infinity] }),
+  ],
   'no-agents': [
     'No agents yet, and the server doesn’t know its address for them',
     () => ({ agents: [], address: null }),
@@ -268,6 +279,7 @@ function newWorld(scenario: string): World {
     agents: someAgents(),
     address: 'https://awareness.example/mcp',
     silent: 0,
+    chosen: Date.now(),
     ...scenarios[scenario]?.[1](),
   }
 }
@@ -330,6 +342,9 @@ async function answer(req: IncomingMessage, res: ServerResponse) {
     world.signedIn = false
     return redirect(res, '/')
   }
+  const age = (Date.now() - world.chosen) / 1000
+  if (world.away && age >= world.away[0] && age < world.away[1])
+    return send(res, 502, 'Bad Gateway', 'text/plain')
   if (world.silent > 0 && url.pathname === '/site/me') {
     world.silent -= 1
     return send(res, 502, 'Bad Gateway', 'text/plain')

@@ -19,13 +19,14 @@ import { Earlier } from './Earlier.tsx'
 import { Quote } from './Quote.tsx'
 import { RequestCard } from './RequestCard.tsx'
 import { card, link, mainButton } from './styles.ts'
+import { useKeepTrying } from './waiting.ts'
 import { when } from './when.ts'
 import { maybeNotYou } from './wrongCode.ts'
 
 type Page =
   | { at: 'loading' | 'signed-out' | 'failed' }
-  // While the page was open. An answer may have been refused because of it.
-  | { at: 'signed-out-later'; answering: boolean }
+  // While the page was open. An answer or a change may have been refused because of it.
+  | { at: 'signed-out-later'; lost: 'answer' | 'change' | null }
   | {
       at: 'ready'
       me: Me
@@ -80,6 +81,7 @@ export function App() {
   const [, setSeen] = useState(0)
   const newest = useRef(0)
   const title = useRef<HTMLHeadingElement>(null)
+  const checking = useRef(false)
 
   const reload = useCallback(async () => {
     const mine = ++newest.current
@@ -88,12 +90,24 @@ export function App() {
   }, [])
 
   useEffect(() => void reload(), [reload])
+  useKeepTrying(page.at === 'failed', reload)
+  /** Starts over at this address. The server may be away, so the page itself stays. */
+  const check = (address: string) => {
+    window.history.replaceState(null, '', address)
+    checking.current = true
+    setPage({ at: 'loading' })
+    void reload()
+  }
 
   const before = useRef(page.at)
   useEffect(() => {
     // What had the focus is gone, so take keyboard and screen reader to the new page.
-    if (before.current !== page.at && before.current !== 'loading')
-      title.current?.focus()
+    if (
+      before.current !== page.at &&
+      (before.current !== 'loading' || checking.current)
+    )
+      // The pages for codes and agents have a heading of their own.
+      (title.current ?? document.querySelector('h1'))?.focus()
     before.current = page.at
   }, [page.at])
 
@@ -111,10 +125,7 @@ export function App() {
       // "Today" may have become "yesterday".
       setSeen((times) => times + 1)
       // On the codes page the person may be back from their app too.
-      if (
-        page.at === 'failed' ||
-        (page.at === 'ready' && waiting === 0 && !codes && !agents)
-      )
+      if (page.at === 'ready' && waiting === 0 && !codes && !agents)
         void reload()
     }
     document.addEventListener('visibilitychange', back)
@@ -164,7 +175,9 @@ export function App() {
             Awareness can’t answer right now
           </h1>
           <p className="mt-2">
-            Try again in a moment. If that doesn’t help, check your connection.
+            It may be restarting. This page keeps trying, and goes on by itself
+            when Awareness is back. If that takes more than a few minutes, check
+            your connection.
           </p>
           <button
             type="button"
@@ -198,9 +211,11 @@ export function App() {
           <p className="mt-2">
             {page.at === 'signed-out'
               ? 'Some things your AI agents can’t do without a yes from you. Sign in to go on.'
-              : page.at === 'signed-out-later' && page.answering
+              : page.at === 'signed-out-later' && page.lost === 'answer'
                 ? 'Your last answer didn’t go through. Sign in again to give it.'
-                : 'Sign in again to go on.'}
+                : page.at === 'signed-out-later' && page.lost === 'change'
+                  ? 'Your last change wasn’t made. Sign in again to make it.'
+                  : 'Sign in again to go on.'}
           </p>
           <a
             className={`${mainButton()} mt-4 inline-block`}
@@ -214,16 +229,16 @@ export function App() {
   }
 
   const { me, requests, hasMore, missing } = page
-  const signedOut = (answering: boolean) =>
-    setPage({ at: 'signed-out-later', answering })
+  const signedOut = (lost: 'answer' | 'change' | null) =>
+    setPage({ at: 'signed-out-later', lost })
   if (codes) {
     return (
       <Frame me={me}>
         <Codes
           me={me}
           onMe={changeMe}
-          onSignedOut={() => signedOut(false)}
-          onCheck={() => window.location.assign('/?codes')}
+          onSignedOut={() => signedOut('change')}
+          onCheck={() => check('/?codes')}
         />
       </Frame>
     )
@@ -231,7 +246,11 @@ export function App() {
   if (agents) {
     return (
       <Frame me={me}>
-        <Agents me={me} onMe={changeMe} onSignedOut={() => signedOut(false)} />
+        <Agents
+          me={me}
+          onMe={changeMe}
+          onSignedOut={(changing) => signedOut(changing ? 'change' : null)}
+        />
       </Frame>
     )
   }
@@ -239,18 +258,31 @@ export function App() {
     <Frame me={me}>
       <h1 ref={title} tabIndex={-1} className="text-2xl font-semibold">
         {waiting === 0
-          ? 'Nothing needs your approval'
-          : waiting === 1
+          ? hasMore
+            ? 'More things need your approval'
+            : 'Nothing needs your approval'
+          : waiting === 1 && !hasMore
             ? '1 thing needs your approval'
             : `${waiting}${hasMore ? ' or more' : ''} things need your approval`}
       </h1>
       {waiting > 0 && (
         <p className="mt-2">
-          Your AI agents can’t do {waiting === 1 ? 'this' : 'these'} without
-          you. It’s up to you.
+          Your AI agents can’t do {waiting === 1 && !hasMore ? 'this' : 'these'}{' '}
+          without you. It’s up to you.
         </p>
       )}
-      {waiting === 0 && !missing && !missed && (
+      {waiting === 0 && hasMore && (
+        <p className="mt-4">
+          <button
+            type="button"
+            className={mainButton()}
+            onClick={() => check('/')}
+          >
+            Show them
+          </button>
+        </p>
+      )}
+      {waiting === 0 && !hasMore && !missing && !missed && (
         <p className="mt-2">
           You’re all caught up. When an agent needs a yes from you, you’ll find
           it here.
@@ -275,12 +307,11 @@ export function App() {
             me={me}
             onChange={changeRequest}
             onMe={changeMe}
-            onSignedOut={() => signedOut(true)}
-            onCheck={() => window.location.assign(`/?request=${request.id}`)}
+            onSignedOut={(answering) => signedOut(answering ? 'answer' : null)}
           />
         ))}
       </div>
-      <Earlier onSignedOut={() => signedOut(false)} />
+      <Earlier onSignedOut={() => signedOut(null)} />
       <footer className="mt-10 border-t border-line pt-6 text-sm text-quiet">
         <h2 className="text-base font-semibold text-text">Staying safe</h2>
         <ul className="mt-2 list-disc space-y-1 pl-5">

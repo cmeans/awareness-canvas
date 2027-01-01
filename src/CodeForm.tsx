@@ -2,7 +2,9 @@
 import { type ReactNode, type RefObject, useId, useRef, useState } from 'react'
 import { type Me, NoAnswer, NotOffered, Refused } from './api.ts'
 import { CodeField } from './CodeField.tsx'
+import { mayTakeFocus } from './focus.ts'
 import { link, mainButton } from './styles.ts'
+import { notYourTurn, useHold } from './useHold.tsx'
 import { isEmptyCode, usedCode, wrongCode } from './wrongCode.ts'
 
 export type FormProps = {
@@ -49,9 +51,14 @@ export function CodeForm({
     withCode?: boolean
   } | null>(null)
   const input = useRef<HTMLInputElement>(null)
+  const form = useRef<HTMLFormElement>(null)
+  const hold = useHold()
 
   async function submit() {
-    if (sendingRef.current) return
+    if (sendingRef.current) {
+      if (!hold.isMine()) setProblem({ text: notYourTurn })
+      return
+    }
     const typed = code.trim()
     setCode('')
     if (needsCode && isEmptyCode(typed)) {
@@ -62,15 +69,23 @@ export function CodeForm({
     sendingRef.current = true
     onBusy(true)
     setMine(true)
+    hold.setMine(true)
     setProblem(null)
-    try {
-      await onSubmit(typed)
-    } catch (error) {
-      await explain(error)
+    const notSent = await hold.ready(needsCode)
+    if (notSent) {
+      setProblem(notSent)
+      if (notSent.withCode && mayTakeFocus(form.current)) input.current?.focus()
+    } else {
+      try {
+        await onSubmit(typed)
+      } catch (error) {
+        await explain(error)
+      }
     }
     sendingRef.current = false
     onBusy(false)
     setMine(false)
+    hold.setMine(false)
   }
 
   async function explain(error: unknown) {
@@ -144,8 +159,12 @@ export function CodeForm({
     }
   }
 
+  // It's over.
+  if (problem?.text === notYourTurn && !busy) setProblem(null)
+
   return (
     <form
+      ref={form}
       noValidate
       onSubmit={(event) => {
         event.preventDefault()
@@ -169,13 +188,15 @@ export function CodeForm({
       <p
         id={`${id}-problem`}
         role="alert"
+        tabIndex={-1}
         className="font-medium text-critical not-empty:mt-2"
       >
         {problem?.text}
       </p>
+      {hold.notice}
       <button
         type="submit"
-        className={`${mainButton()} ${needsCode ? 'mt-4' : 'not-first:mt-2'}`}
+        className={`${mainButton()} ${needsCode || hold.notice ? 'mt-4' : 'not-first:mt-2'}`}
         aria-disabled={busy}
       >
         {mine ? 'One moment…' : action}
