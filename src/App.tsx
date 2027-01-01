@@ -81,6 +81,7 @@ export function App() {
   const [, setSeen] = useState(0)
   const newest = useRef(0)
   const title = useRef<HTMLHeadingElement>(null)
+  const checking = useRef(false)
 
   const reload = useCallback(async () => {
     const mine = ++newest.current
@@ -90,11 +91,21 @@ export function App() {
 
   useEffect(() => void reload(), [reload])
   useKeepTrying(page.at === 'failed', reload)
+  /** Starts over at this address. The server may be away, so the page itself stays. */
+  const check = (address: string) => {
+    window.history.replaceState(null, '', address)
+    checking.current = true
+    setPage({ at: 'loading' })
+    void reload()
+  }
 
   const before = useRef(page.at)
   useEffect(() => {
     // What had the focus is gone, so take keyboard and screen reader to the new page.
-    if (before.current !== page.at && before.current !== 'loading')
+    if (
+      before.current !== page.at &&
+      (before.current !== 'loading' || checking.current)
+    )
       // The pages for codes and agents have a heading of their own.
       (title.current ?? document.querySelector('h1'))?.focus()
     before.current = page.at
@@ -225,7 +236,7 @@ export function App() {
           me={me}
           onMe={changeMe}
           onSignedOut={() => signedOut(false)}
-          onCheck={() => window.location.assign('/?codes')}
+          onCheck={() => check('/?codes')}
         />
       </Frame>
     )
@@ -287,7 +298,7 @@ export function App() {
             onChange={changeRequest}
             onMe={changeMe}
             onSignedOut={() => signedOut(true)}
-            onCheck={() => window.location.assign(`/?request=${request.id}`)}
+            onCheck={() => check(`/?request=${request.id}`)}
           />
         ))}
       </div>

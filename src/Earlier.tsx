@@ -19,6 +19,7 @@ export function Earlier({ onSignedOut }: { onSignedOut: () => void }) {
   const newest = useRef(0)
   const list = useRef<HTMLUListElement>(null)
   const more = useRef<HTMLButtonElement>(null)
+  const summary = useRef<HTMLElement>(null)
   // Where the last "Show more" started, for the focus
   const [from, setFrom] = useState(0)
   useEffect(() => {
@@ -41,8 +42,11 @@ export function Earlier({ onSignedOut }: { onSignedOut: () => void }) {
       ])
       setStatus(next.hasMore ? 'more' : 'all')
       // By itself, it leaves the focus alone if the person went on elsewhere.
-      if (!byItself || document.activeElement === more.current)
-        setFrom(before.length)
+      const onButton = document.activeElement === more.current
+      if (!byItself || onButton) setFrom(before.length)
+      // The button goes away, and the focus must not go with it.
+      if (onButton && before.length === 0 && !next.hasMore)
+        summary.current?.focus()
     } catch (error) {
       if (mine !== newest.current) return
       if (error instanceof Refused && error.code === 'signed_out') onSignedOut()
@@ -59,6 +63,7 @@ export function Earlier({ onSignedOut }: { onSignedOut: () => void }) {
         // Fresh every time it's opened
         if (event.currentTarget.open) {
           setRequests([])
+          setFrom(0)
           void load([])
         } else {
           newest.current += 1
@@ -66,7 +71,7 @@ export function Earlier({ onSignedOut }: { onSignedOut: () => void }) {
         }
       }}
     >
-      <summary className="cursor-pointer py-2 font-medium">
+      <summary ref={summary} className="cursor-pointer py-2 font-medium">
         Earlier requests
       </summary>
       <ul ref={list} className="divide-y divide-line">

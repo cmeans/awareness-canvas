@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 Chris Means
 import { type RefObject, useEffect, useRef } from 'react'
-import { button } from './styles.ts'
+import { button as buttonStyle } from './styles.ts'
 
 /** Says that a change waits for the server, and can stop it. */
 export function Held({
-  code,
-  stop,
+  withCode,
+  button,
   onStop,
 }: {
-  code: boolean
-  stop: RefObject<HTMLButtonElement | null>
+  withCode: boolean
+  button: RefObject<HTMLButtonElement | null>
   onStop: () => void
 }) {
   const latest = useRef(onStop)
@@ -18,29 +18,31 @@ export function Held({
   })
   useEffect(() => {
     // Folded away, it can't be seen or stopped, so it isn't sent either.
-    const around = stop.current?.closest('details')
+    const around = button.current?.closest('details')
     const fold = () => {
       if (around?.open === false) latest.current()
     }
+    // It may have been folded before this was shown.
+    fold()
     around?.addEventListener('toggle', fold)
     return () => around?.removeEventListener('toggle', fold)
-  }, [stop])
+  }, [button])
   return (
     <div className="mt-4">
       <p role="alert">
         <b>Awareness isn’t answering.</b> It may be restarting.{' '}
-        {code
+        {withCode
           ? 'Nothing was sent. When it’s back, you’ll be asked for a new code.'
           : 'This will be sent when it’s back.'}
       </p>
       {/* Not "Cancel": it can be next to "Cancel this key". */}
       <button
-        ref={stop}
+        ref={button}
         type="button"
-        className={`${button} mt-2`}
+        className={`${buttonStyle} mt-2`}
         onClick={onStop}
       >
-        {code ? 'Stop waiting' : 'Don’t send it'}
+        {withCode ? 'Stop waiting' : 'Don’t send it'}
       </button>
     </div>
   )

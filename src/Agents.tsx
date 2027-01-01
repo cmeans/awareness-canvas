@@ -24,9 +24,10 @@ import {
 } from './api.ts'
 import { CodeForm } from './CodeForm.tsx'
 import { CopyButton } from './CopyButton.tsx'
+import { mayTakeFocus } from './focus.ts'
 import { Quote } from './Quote.tsx'
 import { button, card, link, mainButton } from './styles.ts'
-import { type Hold, useHold } from './useHold.tsx'
+import { type Hold, notYourTurn, useHold } from './useHold.tsx'
 import { useKeepTrying } from './waiting.ts'
 import { when } from './when.ts'
 import { maybeNotYou } from './wrongCode.ts'
@@ -52,6 +53,8 @@ type Shared = {
   onSignedOut: () => void
 }
 
+type News = { text: string; takeFocus: boolean }
+
 type List = { agents: Agent[]; address: string | null }
 
 /** Agents that connect with a key: adding them, turning them off and on, and their keys. */
@@ -63,8 +66,8 @@ export function Agents({ me, onMe, onSignedOut }: Props) {
     key: string
     entry: Key
   } | null>(null)
-  /** What just happened to an agent, shown with it. It takes the focus. */
-  const [news, setNews] = useState<{ id: string; text: string } | null>(null)
+  /** What just happened to an agent, shown with it */
+  const [news, setNews] = useState<(News & { id: string }) | null>(null)
   const sendingRef = useRef(false)
   const [busy, setBusy] = useState(false)
   const title = useRef<HTMLHeadingElement>(null)
@@ -260,7 +263,7 @@ export function Agents({ me, onMe, onSignedOut }: Props) {
                 onMe={onMe}
                 shared={shared}
                 news={news?.id === agent.id ? news : null}
-                onNews={(text) => setNews({ id: agent.id, text })}
+                onNews={(now) => setNews({ id: agent.id, ...now })}
                 onChange={(to) => changeAgent(agent.id, to)}
                 onReload={load}
                 onMade={(key, entry) => {
@@ -277,13 +280,17 @@ export function Agents({ me, onMe, onSignedOut }: Props) {
           </div>
           <AddAgent
             shared={shared}
-            onAdded={(agent) => {
+            onAdded={(agent, takeFocus) => {
               changeAgents((agents) =>
                 [...agents, agent].toSorted((a, b) =>
                   a.name < b.name ? -1 : 1,
                 ),
               )
-              setNews({ id: agent.id, text: 'Added. Now make a key for it.' })
+              setNews({
+                id: agent.id,
+                text: 'Added. Now make a key for it.',
+                takeFocus,
+              })
             }}
             onReload={load}
           />
@@ -386,8 +393,8 @@ type CardProps = {
   me: Me
   onMe: (changes: Partial<Me>) => void
   shared: Shared
-  news: { text: string } | null
-  onNews: (text: string) => void
+  news: News | null
+  onNews: (news: News) => void
   onChange: (to: (agent: Agent) => Agent) => void
   /** See how things are now, and say whether that worked */
   onReload: () => Promise<boolean>
@@ -400,7 +407,7 @@ function AgentCard({
   onMe,
   shared,
   news,
-  onNews,
+  onNews: tell,
   onChange,
   onReload,
   onMade,
@@ -408,9 +415,12 @@ function AgentCard({
   const id = useId()
   const [days, setDays] = useState(90)
   const title = useRef<HTMLHeadingElement>(null)
+  const section = useRef<HTMLElement>(null)
+  const onNews = (text: string) =>
+    tell({ text, takeFocus: mayTakeFocus(section.current) })
   useEffect(() => {
     // The button that was pressed is gone, or the agent is new.
-    if (news) title.current?.focus()
+    if (news?.takeFocus) title.current?.focus()
   }, [news])
 
   const codeForm = {
@@ -443,7 +453,7 @@ function AgentCard({
     )
 
   return (
-    <section className={card()} aria-labelledby={`${id}-name`}>
+    <section ref={section} className={card()} aria-labelledby={`${id}-name`}>
       <h2
         id={`${id}-name`}
         ref={title}
@@ -667,7 +677,7 @@ function Action({
           send(
             shared,
             hold,
-            setProblem,
+            (text) => setProblem(text),
             onRun,
             async () =>
               'No clear answer came back. Try again: doing it twice does no harm.',
@@ -686,19 +696,23 @@ function AddAgent({
   onReload,
 }: {
   shared: Shared
-  onAdded: (agent: Agent) => void
+  onAdded: (agent: Agent, takeFocus: boolean) => void
   onReload: () => Promise<boolean>
 }) {
   const id = useId()
   const [name, setName] = useState('')
   const [kind, setKind] = useState('ai-agent')
   const [problem, setProblem] = useState('')
+  // Whether the problem is the name
+  const [badName, setBadName] = useState(false)
   const hold = useHold()
+  const form = useRef<HTMLFormElement>(null)
   const input = useRef<HTMLInputElement>(null)
   return (
     <section className={`${card()} mt-5`}>
       <h2 className="text-xl font-semibold">Add an agent</h2>
       <form
+        ref={form}
         noValidate
         className="mt-2"
         onSubmit={(event) => {
@@ -706,20 +720,23 @@ function AddAgent({
           const typed = name.trim()
           if (typed === '') {
             setProblem('Type a name first.')
+            setBadName(true)
             input.current?.focus()
             return
           }
           void send(
             shared,
             hold,
-            (text) => {
+            (text, notSent = false) => {
               setProblem(text)
-              if (text) input.current?.focus()
+              setBadName(text !== '' && !notSent)
+              if (text && !notSent && mayTakeFocus(form.current))
+                input.current?.focus()
             },
             async () => {
               const agent = await addAgent(typed, kind)
               setName('')
-              onAdded(agent)
+              onAdded(agent, mayTakeFocus(form.current))
             },
             async () =>
               (await onReload())
@@ -739,12 +756,16 @@ function AddAgent({
           id={`${id}-name`}
           ref={input}
           value={name}
-          onChange={(event) => setName(event.target.value)}
+          onChange={(event) => {
+            // What's held has the old one.
+            hold.stop()
+            setName(event.target.value)
+          }}
           autoComplete="off"
           autoCapitalize="off"
           autoCorrect="off"
           spellCheck={false}
-          aria-invalid={problem !== ''}
+          aria-invalid={badName}
           aria-describedby={`${id}-hint ${id}-problem`}
           className={`${field} font-mono`}
         />
@@ -754,7 +775,10 @@ function AddAgent({
         <select
           id={`${id}-kind`}
           value={kind}
-          onChange={(event) => setKind(event.target.value)}
+          onChange={(event) => {
+            hold.stop()
+            setKind(event.target.value)
+          }}
           className={field}
         >
           <option value="ai-agent">AI agent</option>
@@ -797,18 +821,22 @@ const words: Record<string, string> = {
 async function send(
   { sendingRef, onBusy, onSignedOut }: Shared,
   hold: Hold,
-  onProblem: (text: string) => void,
+  onProblem: (text: string, notSent?: boolean) => void,
   run: () => Promise<void>,
   /** What to say when it may or may not have happened */
   unsure: () => Promise<string>,
 ) {
-  if (sendingRef.current) return
+  if (sendingRef.current) {
+    if (!hold.isMine()) onProblem(notYourTurn, true)
+    return
+  }
   sendingRef.current = true
+  hold.setMine(true)
   onBusy(true)
   onProblem('')
   try {
     const notSent = await hold.ready()
-    if (notSent) onProblem(notSent.text)
+    if (notSent) onProblem(notSent.text, true)
     else await run()
   } catch (error) {
     if (error instanceof Refused && error.code === 'signed_out') onSignedOut()
@@ -820,5 +848,6 @@ async function send(
       onProblem(words[error.code] ?? error.message)
   }
   sendingRef.current = false
+  hold.setMine(false)
   onBusy(false)
 }

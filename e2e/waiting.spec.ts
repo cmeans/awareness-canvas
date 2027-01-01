@@ -38,6 +38,8 @@ async function open(page: Page, path = '/', scenario = 'one') {
   })
   if (path !== '/') await page.goto(path)
   await expect(page.getByText('Signed in as')).toBeVisible()
+  // Still on its way, it would be taken away too.
+  if (path === '/?agents') await expect(agent(page, 'dev-laptop')).toBeVisible()
   return server
 }
 
@@ -326,7 +328,7 @@ for (const [name, { path, form, action }] of Object.entries(withCode)) {
     const { violations } = await new AxeBuilder({ page }).analyze()
     expect(violations).toEqual([])
     server.down = false
-    const back = page.getByText('Type the code your app shows now.')
+    const back = page.getByText('Type your code again')
     await passUntil(page, back)
     await expect(codeBox(within)).toBeFocused()
     expect(server.sent).toEqual([])
@@ -348,7 +350,7 @@ test('a backup code that was held back can be typed again', async ({
   await button(page, 'Approve').click()
   await expect(isntAnswering(page)).toBeVisible()
   server.down = false
-  await passUntil(page, page.getByText('it wasn’t used'))
+  await passUntil(page, page.getByText('Type your code again'))
   await expect(box).toBeFocused()
   expect(server.sent).toEqual([])
 })
@@ -365,8 +367,12 @@ test('an answer that comes late leaves the focus on another request', async ({
   await expect(isntAnswering(page)).toBeVisible()
   await codeBox(second).fill('123')
   server.down = false
-  await passUntil(page, page.getByText('Declined: nothing happened'))
+  await passUntil(page, heading(page, 'Declined: nothing happened'))
   await expect(codeBox(second)).toBeFocused()
+  // Said aloud, as the focus isn't there
+  await expect(
+    page.getByText('Request 49: Declined: nothing happened'),
+  ).toHaveCount(1)
   await expect(codeBox(second)).toHaveValue('123')
 })
 
@@ -407,4 +413,236 @@ test('the notice fits a narrow screen', async ({ page }) => {
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(320)
+})
+
+test('the page stops trying once it has loaded', async ({ page }) => {
+  const server = await open(page)
+  server.down = true
+  await page.reload()
+  await expect(heading(page, 'Awareness can’t answer right now')).toBeVisible()
+  server.down = false
+  await passUntil(page, heading(page, '1 thing needs your approval'))
+  let asked = 0
+  page.on('request', () => asked++)
+  for (let i = 0; i < 3; i++) {
+    await page.clock.fastForward(16_000)
+    await page.waitForTimeout(50)
+  }
+  expect(asked).toBe(0)
+})
+
+for (const [what, edit] of [
+  ['name', (page: Page) => page.getByLabel('Name', { exact: true }).fill('b')],
+  [
+    'kind',
+    (page: Page) => page.getByLabel('What it is').selectOption('script'),
+  ],
+] as const) {
+  test(`changing the ${what} of an agent that’s held stops it`, async ({
+    page,
+  }) => {
+    const server = await open(page, '/?agents')
+    server.down = true
+    await page.getByLabel('Name', { exact: true }).fill('a')
+    await button(page, 'Add').click()
+    await expect(isntAnswering(page)).toBeVisible()
+    await edit(page)
+    await expect(page.getByText('Nothing was sent.')).toBeVisible()
+    await expect(page.getByLabel('Name', { exact: true })).toHaveAttribute(
+      'aria-invalid',
+      'false',
+    )
+    server.down = false
+    await page.clock.fastForward(16_000)
+    await page.waitForTimeout(200)
+    expect(server.sent).toEqual([])
+    await expect(page.getByLabel('Name', { exact: true })).toHaveValue(
+      what === 'name' ? 'b' : 'a',
+    )
+  })
+}
+
+test('folded while the first check is still on its way: not sent', async ({
+  page,
+}) => {
+  const server = await open(page, '/?agents')
+  let fail = () => {}
+  const failed = new Promise<void>((resolve) => (fail = resolve))
+  await page.route('**/site/me', async (route) => {
+    await failed
+    await route.fallback()
+  })
+  server.down = true
+  const card = agent(page, 'dev-laptop')
+  await unfold(card, 'Turn off')
+  const asked = page.waitForRequest('**/site/me')
+  await button(card, 'Turn it off').click()
+  await asked
+  await unfold(card, 'Turn off')
+  fail()
+  await expect(card.getByText('Nothing was sent.')).toHaveCount(1)
+  server.down = false
+  await page.clock.fastForward(16_000)
+  await page.waitForTimeout(200)
+  expect(server.sent).toEqual([])
+})
+
+test('an agent turned off late leaves the focus where someone types', async ({
+  page,
+}) => {
+  const server = await open(page, '/?agents')
+  const card = agent(page, 'dev-laptop')
+  server.down = true
+  await unfold(card, 'Turn off')
+  await button(card, 'Turn it off').click()
+  await expect(isntAnswering(page)).toBeVisible()
+  const name = page.getByLabel('Name', { exact: true })
+  await name.fill('dev-')
+  server.down = false
+  await passUntil(page, page.getByText('It’s off.'))
+  await expect(name).toBeFocused()
+})
+
+test('giving up on adding an agent leaves the focus where someone types', async ({
+  page,
+}) => {
+  const server = await open(page, '/?agents')
+  const card = agent(page, 'dev-laptop')
+  await unfold(card, 'Make a new key')
+  server.down = true
+  await page.getByLabel('Name', { exact: true }).fill('dev-website')
+  await button(page, 'Add').click()
+  await expect(isntAnswering(page)).toBeVisible()
+  await codeBox(card).fill('12')
+  await passUntil(page, page.getByText('so nothing was sent'))
+  await expect(codeBox(card)).toBeFocused()
+})
+
+for (const [name, code] of [
+  ['it’s gone', 'not_found'],
+  ['no clear answer', 'unavailable'],
+] as const) {
+  test(`a late answer (${name}) leaves the focus on another request`, async ({
+    page,
+  }) => {
+    const server = await open(page, '/', 'several')
+    await page.route('**/decline', (route) =>
+      route.fulfill({ status: 404, json: { error: { code, message: 'No.' } } }),
+    )
+    const [first, second] = [49, 48].map((number) =>
+      page.getByRole('region', { name: `Request ${number}` }),
+    ) as [Locator, Locator]
+    server.down = true
+    await button(first, 'Decline').click()
+    await expect(isntAnswering(page)).toBeVisible()
+    await codeBox(second).fill('123')
+    server.down = false
+    await passUntil(page, button(first, 'Decline'), false)
+    await expect(codeBox(second)).toBeFocused()
+  })
+}
+
+test('asking for a new code leaves the focus where someone types', async ({
+  page,
+}) => {
+  const server = await open(page, '/', 'several')
+  const boxes = codeBox(page)
+  server.down = true
+  await boxes.first().fill('123456')
+  await boxes.first().press('Enter')
+  await expect(isntAnswering(page)).toBeVisible()
+  await boxes.nth(1).fill('123')
+  server.down = false
+  await passUntil(page, page.getByText('Type your code again'))
+  await expect(boxes.nth(1)).toBeFocused()
+
+  await page.goto('/?codes')
+  const old = page.getByLabel('Code from your old app')
+  await expect(old).toBeVisible()
+  server.down = true
+  await codeBox(page).fill('123456')
+  await codeBox(page).press('Enter')
+  await expect(isntAnswering(page)).toBeVisible()
+  await old.fill('123')
+  // Its turn comes after the other one, and it says so.
+  await old.press('Enter')
+  await expect(page.getByText('still being sent')).toBeVisible()
+  await expect(old).toHaveValue('123')
+  server.down = false
+  await passUntil(page, page.getByText('Type your code again'))
+  await expect(old).toBeFocused()
+})
+
+test('while one change is held, another says that it has to wait', async ({
+  page,
+}) => {
+  const server = await open(page, '/?agents')
+  const card = agent(page, 'dev-laptop')
+  server.down = true
+  await unfold(card, 'Turn off')
+  await button(card, 'Turn it off').click()
+  await button(card, 'Turn it off').click({ force: true })
+  await expect(isntAnswering(page)).toBeVisible()
+  const wait = page.getByText('Something else on this page is still being sent')
+  await expect(wait).toHaveCount(0)
+  await page.getByLabel('Name', { exact: true }).fill('dev-website')
+  await button(page, 'Add').click({ force: true })
+  await expect(wait).toBeVisible()
+})
+
+test('the focus has somewhere to go if clicking didn’t set it, as in Safari', async ({
+  page,
+}) => {
+  const server = await open(page)
+  await page.evaluate(() =>
+    document.addEventListener('mousedown', (event) => event.preventDefault()),
+  )
+  server.down = true
+  await button(page, 'Decline').click()
+  await button(page, 'Don’t send it').press('Enter')
+  await expect(button(page, 'Decline')).toBeFocused()
+})
+
+test('checking after a lost answer waits for the server too', async ({
+  page,
+}) => {
+  const server = await open(page, '/', 'lost')
+  await button(page, 'Decline').click()
+  await expect(page.getByText('may or may not have gone through')).toBeVisible()
+  server.down = true
+  await button(page, 'Check now').click()
+  await expect(heading(page, 'Awareness can’t answer right now')).toBeVisible()
+  server.down = false
+  await passUntil(page, heading(page, 'Declined: nothing happened'))
+  await expect(page).toHaveURL(/\/\?request=/)
+  await expect(heading(page, 'Nothing needs your approval')).toBeFocused()
+})
+
+test('earlier requests: the focus isn’t lost, also after opening again', async ({
+  page,
+}) => {
+  const server = await open(page)
+  const fold = page.getByText('Earlier requests')
+  const failed = page.getByText('These couldn’t be loaded.')
+  server.down = true
+  await fold.click()
+  await expect(failed).toBeVisible()
+  await button(page, 'Try again').focus()
+  server.down = false
+  await passUntil(page, failed, false)
+  await expect(fold).toBeFocused()
+
+  await page.goto('/site/fake?scenario=many')
+  const items = page.getByRole('group').getByRole('listitem')
+  await fold.click()
+  await button(page, 'Show more').click()
+  await expect(items.nth(10)).toBeFocused()
+  await fold.click()
+  server.down = true
+  await fold.click()
+  await expect(failed).toBeVisible()
+  server.down = false
+  await passUntil(page, failed, false)
+  await button(page, 'Show more').click()
+  await expect(items.nth(10)).toBeFocused()
 })

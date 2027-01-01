@@ -2,8 +2,9 @@
 import { type ReactNode, type RefObject, useId, useRef, useState } from 'react'
 import { type Me, NoAnswer, NotOffered, Refused } from './api.ts'
 import { CodeField } from './CodeField.tsx'
+import { mayTakeFocus } from './focus.ts'
 import { link, mainButton } from './styles.ts'
-import { useHold } from './useHold.tsx'
+import { notYourTurn, useHold } from './useHold.tsx'
 import { isEmptyCode, usedCode, wrongCode } from './wrongCode.ts'
 
 export type FormProps = {
@@ -54,7 +55,10 @@ export function CodeForm({
   const hold = useHold()
 
   async function submit() {
-    if (sendingRef.current) return
+    if (sendingRef.current) {
+      if (!hold.isMine()) setProblem({ text: notYourTurn })
+      return
+    }
     const typed = code.trim()
     setCode('')
     if (needsCode && isEmptyCode(typed)) {
@@ -65,19 +69,12 @@ export function CodeForm({
     sendingRef.current = true
     onBusy(true)
     setMine(true)
+    hold.setMine(true)
     setProblem(null)
-    const notSent = await hold.ready(
-      needsCode ? (backup ? 'backup' : 'app') : undefined,
-    )
+    const notSent = await hold.ready(needsCode)
     if (notSent) {
       setProblem(notSent)
-      // Unless the person went on elsewhere on the page meanwhile
-      if (
-        notSent.withCode &&
-        (document.activeElement === document.body ||
-          form.current?.contains(document.activeElement))
-      )
-        input.current?.focus()
+      if (notSent.withCode && mayTakeFocus(form.current)) input.current?.focus()
     } else {
       try {
         await onSubmit(typed)
@@ -88,6 +85,7 @@ export function CodeForm({
     sendingRef.current = false
     onBusy(false)
     setMine(false)
+    hold.setMine(false)
   }
 
   async function explain(error: unknown) {

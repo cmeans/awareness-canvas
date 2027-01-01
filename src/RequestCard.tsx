@@ -10,6 +10,7 @@ import {
   Refused,
 } from './api.ts'
 import { CodeField } from './CodeField.tsx'
+import { mayTakeFocus } from './focus.ts'
 import { outcome } from './outcome.ts'
 import { button, card, link, mainButton } from './styles.ts'
 import { useHold } from './useHold.tsx'
@@ -47,6 +48,7 @@ export function RequestCard({
   // No clear answer came, so nobody here knows whether it happened.
   const [unsure, setUnsure] = useState(false)
   const [takeFocus, setTakeFocus] = useState(false)
+  const [news, setNews] = useState('')
   const section = useRef<HTMLElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const input = useRef<HTMLInputElement>(null)
@@ -77,14 +79,25 @@ export function RequestCard({
     }
   }, [waiting, request.id, request.expires, onChange])
 
-  /** Whether the focus is here, or nowhere. An answer that was held can come much later. */
-  const hasFocus = () =>
-    document.activeElement === document.body ||
-    section.current?.contains(document.activeElement) === true
+  const mayFocus = () => mayTakeFocus(section.current)
+  /** Shows how the request is now. */
+  function show(after: ApprovalRequest) {
+    const take = mayFocus()
+    setTakeFocus(take)
+    // A screen reader that's elsewhere on the page hears it instead.
+    if (!take)
+      setNews(
+        `Request ${after.number}: ${outcome[after.state] ?? 'Not waiting any more'}`,
+      )
+    onChange(after)
+  }
+  const focusHeading = () => {
+    if (mayFocus()) heading.current?.focus()
+  }
 
   async function answer(
     send: () => Promise<ApprovalRequest>,
-    withCode?: 'app' | 'backup',
+    withCode = false,
   ) {
     if (sending.current) return
     sending.current = true
@@ -93,12 +106,10 @@ export function RequestCard({
     const notSent = await hold.ready(withCode)
     if (notSent) {
       setProblem(notSent)
-      if (notSent.withCode && hasFocus()) input.current?.focus()
+      if (notSent.withCode && mayFocus()) input.current?.focus()
     } else {
       try {
-        const after = await send()
-        setTakeFocus(hasFocus())
-        onChange(after)
+        show(await send())
       } catch (error) {
         explain(error)
       }
@@ -113,7 +124,7 @@ export function RequestCard({
       if (!(error instanceof Refused || error instanceof NoAnswer))
         console.error(error)
       setUnsure(true)
-      heading.current?.focus()
+      focusHeading()
       return
     }
     switch (error.code) {
@@ -122,13 +133,13 @@ export function RequestCard({
         return
       case 'codes_not_set_up':
         onMe({ codesSetUp: false })
-        heading.current?.focus()
+        focusHeading()
         return
       case 'locked':
         // By this device's clock it may be over already. Then only the server knows.
         if (error.until !== null && Date.parse(error.until) > Date.now()) {
           onMe({ lockedUntil: error.until })
-          heading.current?.focus()
+          focusHeading()
         } else {
           setProblem({
             text: 'There were too many wrong codes, so approving is stopped for up to 15 minutes. Try again later.',
@@ -136,14 +147,11 @@ export function RequestCard({
         }
         return
       case 'not_waiting':
-        if (error.request) {
-          setTakeFocus(true)
-          onChange(error.request)
-        } else setUnsure(true)
+        if (error.request) show(error.request)
+        else setUnsure(true)
         return
       case 'not_found':
-        setTakeFocus(true)
-        onChange({ ...request, state: 'gone' })
+        show({ ...request, state: 'gone' })
         return
       case 'code_used':
         setProblem({ text: usedCode, withCode: true })
@@ -167,8 +175,7 @@ export function RequestCard({
     if (sending.current) return
     const typed = code.trim()
     setCode('')
-    if (!isEmptyCode(typed))
-      void answer(() => approve(request.id, typed), backup ? 'backup' : 'app')
+    if (!isEmptyCode(typed)) void answer(() => approve(request.id, typed), true)
     else {
       setProblem({ text: 'Type a code first.', withCode: true })
       input.current?.focus()
@@ -186,6 +193,7 @@ export function RequestCard({
       aria-labelledby={`${ids}-title ${ids}-request ${ids}-number`}
       className={card(waiting && request.destructive)}
     >
+      <output className="sr-only">{news}</output>
       {request.destructive && (
         <p className="mb-2 font-semibold text-critical">
           <span aria-hidden="true">⚠ </span>
