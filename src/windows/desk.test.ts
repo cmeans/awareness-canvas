@@ -151,18 +151,80 @@ for (const order of ['abcd', 'dcba', 'bdac', 'cadb'])
       expect(Math.min(...barsSeen(placed))).toBeGreaterThanOrEqual(50)
     })
 
-test('stacks them where free spots would hide title bars', () => {
-  for (const w of [640, 800, 900, 999]) {
-    const ids = [...'abcd']
-    const placed = after(
-      empty,
-      { do: 'canvas', size: { w, h: 500 } },
-      { do: 'opens', opens: 'free' },
-      ...ids.map((id, i) => add(id, [480, 480, 560, 700][i])),
-      ...ids.map((id) => fit(id, 500)),
-    )
-    expect(Math.min(...barsSeen(placed)), `${w}`).toBe(100)
-  }
+const orders = (ids: string[]): string[][] =>
+  ids.length < 2
+    ? [ids]
+    : ids.flatMap((id) =>
+        orders(ids.filter((other) => other !== id)).map((rest) => [
+          id,
+          ...rest,
+        ]),
+      )
+const four = (w: number, h: number) =>
+  after(
+    empty,
+    { do: 'canvas', size: { w, h } },
+    { do: 'opens', opens: 'free' },
+    ...[...'abcd'].map((id, i) => add(id, [480, 480, 560, 700][i])),
+  )
+
+test('shows every title bar, in whatever order the contents come', () => {
+  for (const [w, h] of [
+    [640, 400],
+    [800, 500],
+    [999, 560],
+    [1024, 600],
+    [1100, 660],
+    [1280, 650],
+    [1440, 800],
+    [1920, 980],
+  ] as const)
+    for (const high of [
+      [500, 500, 500, 500],
+      [379, 501, 566, 508],
+      [5000, 5000, 5000, 5000],
+    ])
+      for (const order of orders([...'abcd'])) {
+        const placed = after(
+          four(w, h),
+          ...order.map((id) => fit(id, high['abcd'.indexOf(id)])),
+        )
+        const what = `${w}×${h}, ${high.join()}, ${order.join('')}`
+        expect(Math.min(...barsSeen(placed)), what).toBeGreaterThanOrEqual(50)
+      }
+})
+
+test('two that fit side by side in a small canvas aren’t stacked', () => {
+  const two = after(
+    empty,
+    { do: 'canvas', size: { w: 999, h: 700 } },
+    { do: 'opens', opens: 'free' },
+    add('a', 480),
+    add('b', 480),
+    fit('b', 500),
+    fit('a', 500),
+  )
+  expect(overlaps(two)).toBe(0)
+})
+
+test('one that comes late never moves those that the person placed', () => {
+  const some = after(
+    four(1100, 660),
+    fit('d', 500),
+    fit('c', 500),
+    fit('b', 500),
+  )
+  const moved = after(some, {
+    do: 'drag',
+    id: 'd',
+    edges: '',
+    from: at(some, 'd'),
+    dx: 20,
+    dy: 30,
+    at: some.at,
+  })
+  const all = after(moved, fit('a', 500))
+  expect(at(all, 'd')).toEqual(at(moved, 'd'))
 })
 
 test('one that couldn’t be loaded isn’t in the way', () => {

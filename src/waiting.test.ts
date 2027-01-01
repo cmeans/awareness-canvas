@@ -92,12 +92,12 @@ const slow = (seconds: number) => (_: unknown, init?: RequestInit) =>
     init?.signal?.addEventListener('abort', () => reject(new Error('Too slow')))
   })
 
-for (const [seconds, found] of [
-  [12, 'there'],
-  // A code would be too old by now. Anything else is sent all the same.
-  [25, 'back'],
+for (const [seconds, found, waits] of [
+  [12, 'there', 0],
+  // By now it says that it waits. A code is too old, and anything else is sent.
+  [25, 'back', 1],
 ] as const)
-  test(`a server that takes ${seconds} seconds to answer isn’t away`, async () => {
+  test(`a server that takes ${seconds} seconds to answer is asked only once`, async () => {
     // The browser's own timer, which the made-up clock doesn't have
     vi.spyOn(AbortSignal, 'timeout').mockImplementation((after) => {
       const controller = new AbortController()
@@ -109,7 +109,7 @@ for (const [seconds, found] of [
     const result = waitForServer(new AbortController().signal, onWait)
     await vi.advanceTimersByTimeAsync(seconds * 1000)
     expect(await result).toBe(found)
-    expect(onWait).not.toHaveBeenCalled()
+    expect(onWait).toHaveBeenCalledTimes(waits)
   })
 
 test('“Don’t send it” stays for half a second, for the second click of a double click', async () => {
