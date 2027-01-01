@@ -30,6 +30,7 @@ export async function waitForServer(
     signal.addEventListener('abort', () => resolve(false), { once: true }),
   )
   for (let tries = 0; ; tries++) {
+    const from = Date.now()
     const timer = setTimeout(wait, patience)
     const there = await Promise.race([isThere(), stopped])
     clearTimeout(timer)
@@ -37,7 +38,8 @@ export async function waitForServer(
     const now = Date.now()
     // Also if it answers after all: this device may have been asleep, and the person gone.
     if (now > until) return 'gone'
-    if (there) return waited ? 'back' : 'there'
+    // After a sleep, the answer can come before the timer knows how late it is.
+    if (there) return waited || now - from >= patience ? 'back' : 'there'
     if (now + pause(tries) > until) return 'gone'
     wait()
     await Promise.race([

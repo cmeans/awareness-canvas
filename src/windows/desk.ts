@@ -235,6 +235,12 @@ function spot(n: number, wide: number, c: Size): Rect {
   }
 }
 
+/** Where a window is in the whole canvas. One that fills a half or all goes along with the view. */
+function inCanvas(win: Win, c: Size, scrolls: boolean, at: Point): Rect {
+  const r = shown(win, c, scrolls)
+  return win.place === 'free' ? r : { ...r, x: r.x + at.x, y: r.y + at.y }
+}
+
 /** One that waits for its own place is in nobody's way. */
 const waits = ({ fits }: Win) => fits === 'new' || fits === 'late'
 
@@ -250,13 +256,8 @@ function freeSpot(
 ): Point {
   const others = Object.entries(wins).flatMap(([one, win]) => {
     if (one === id || !isUp(win) || waits(win)) return []
-    const r = shown(win, c, scrolls)
     const above = order.indexOf(one) > order.indexOf(id)
-    return [
-      win.place === 'free'
-        ? { ...r, above }
-        : { ...r, above, x: r.x + at.x, y: r.y + at.y },
-    ]
+    return [{ ...inCanvas(win, c, scrolls, at), above }]
   })
   const low = (a: number, b: number) => a - b
   const inView = (start: number, size: number, room: number, next: number[]) =>
@@ -308,11 +309,11 @@ function freeSpot(
 }
 
 /** The part of the title bar that can be seen, of the window where that's least */
-function leastSeen({ wins, order, canvas, scrolls }: Desk): number {
+function leastSeen({ wins, order, canvas, scrolls, at }: Desk): number {
   const up = order
     .map((id) => wins[id] as Win)
     .filter((win) => isUp(win) && !waits(win))
-    .map((win) => shown(win, canvas, scrolls))
+    .map((win) => inCanvas(win, canvas, scrolls, at))
   const seen = up.map((bar, i) => {
     const above = up
       .slice(i + 1)
@@ -360,7 +361,8 @@ function inFreeSpot(desk: Desk, id: PanelId, height: number): Desk {
       mine.reduce((to, one) => {
         const rect = spot(ids.indexOf(one), wins[one]?.wide ?? 0, canvas)
         const h = high(one, Math.max(MIN.h, canvas.h - GAP - rect.y))
-        return put(to, one, { ...rect, h })
+        const { x, y } = desk.at
+        return put(to, one, { ...rect, x: rect.x + x, y: rect.y + y, h })
       }, now),
   ]
   let best = now
@@ -480,9 +482,10 @@ function changed(desk: Desk, action: Action): Desk {
           : 'Windows stay inside the canvas.',
       }
     case 'front':
-      return order.at(-1) === action.id
-        ? desk
-        : { ...desk, order: onTop(action.id) }
+      if (order.at(-1) === action.id && wins[action.id]?.auto === undefined)
+        return desk
+      // The person is using it now, so it mustn't jump away.
+      return set(action.id, { auto: undefined }, { order: onTop(action.id) })
     case 'open':
       return set(
         action.id,

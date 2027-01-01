@@ -45,3 +45,17 @@ test('loads everything from its own address, under the strict policy', async ({
   expect(elsewhere).toEqual([])
   expect(problems).toEqual([])
 })
+
+for (const [address, name] of [
+  ['/?agents', 'Agents and their keys'],
+  ['/?codes', /codes/i],
+] as const)
+  test(`${address} doesn’t wait for the approvals`, async ({ page }) => {
+    await page.goto('/site/fake?scenario=one')
+    await page.route(/\/site\/requests/, (route) =>
+      route.fulfill({ status: 502, body: 'Bad Gateway' }),
+    )
+    await page.goto(address)
+    await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible()
+    await expect(page.getByText('can’t answer right now')).toHaveCount(0)
+  })

@@ -47,8 +47,8 @@ async function load(): Promise<Page> {
   try {
     const [me, waiting, linked] = await Promise.all([
       getMe(),
-      // The dashboard gets them by itself, and its other panels needn't wait for them.
-      asksForDashboard(search)
+      // Only the page for approvals needs them here. The dashboard gets them by itself.
+      asksForCodes(search) || asksForAgents(search) || asksForDashboard(search)
         ? { requests: [], hasMore: false }
         : getRequests('waiting', atMost),
       id ? getRequest(id).catch(unlessMissing) : null,

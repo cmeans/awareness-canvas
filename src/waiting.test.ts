@@ -65,6 +65,17 @@ test('an answer after much longer comes too late, as when the device slept', asy
   expect(await found).toBe('gone')
 })
 
+test('a code is too old if the device slept during the first check', async () => {
+  let reply: (response: Response) => void = () => {}
+  const { found } = start(
+    () => new Promise<Response>((resolve) => (reply = resolve)),
+  )
+  await vi.advanceTimersByTimeAsync(100)
+  vi.setSystemTime(Date.now() + 60_000)
+  reply(me())
+  expect(await found).toBe('back')
+})
+
 test('can be stopped between tries', async () => {
   const { found, asked, controller } = start(badGateway)
   await vi.advanceTimersByTimeAsync(1500)
@@ -109,6 +120,7 @@ for (const [seconds, found, waits] of [
     const result = waitForServer(new AbortController().signal, onWait)
     await vi.advanceTimersByTimeAsync(seconds * 1000)
     expect(await result).toBe(found)
+    await vi.advanceTimersByTimeAsync(20_000)
     expect(onWait).toHaveBeenCalledTimes(waits)
   })
 

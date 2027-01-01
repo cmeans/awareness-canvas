@@ -10,6 +10,7 @@ import {
   shown,
   type Win,
 } from './desk.ts'
+import { toLayout } from './layout.ts'
 
 const canvas = { w: 1000, h: 700 }
 const after = (desk: Desk, ...actions: Action[]) => actions.reduce(change, desk)
@@ -207,24 +208,66 @@ test('two that fit side by side in a small canvas aren’t stacked', () => {
   expect(overlaps(two)).toBe(0)
 })
 
-test('one that comes late never moves those that the person placed', () => {
-  const some = after(
-    four(1100, 660),
-    fit('d', 500),
-    fit('c', 500),
-    fit('b', 500),
-  )
-  const moved = after(some, {
-    do: 'drag',
-    id: 'd',
-    edges: '',
-    from: at(some, 'd'),
-    dx: 20,
-    dy: 30,
-    at: some.at,
+/** What the person can do with a window, after which the page leaves it where it is */
+const touches: Record<string, (desk: Desk, id: PanelId) => Action[]> = {
+  front: (_, id) => [{ do: 'front', id }],
+  drag: (desk, id) => [
+    {
+      do: 'drag',
+      id,
+      edges: '',
+      from: at(desk, id),
+      dx: 20,
+      dy: 30,
+      at: desk.at,
+    },
+  ],
+  place: (_, id) => [
+    { do: 'place', id, place: 'left' },
+    { do: 'place', id, place: 'free' },
+  ],
+  refit: (_, id) => [{ do: 'refit', id }, fit(id, 500)],
+  tidy: () => [{ do: 'tidy' }],
+  load: (desk) => [{ do: 'load', layout: toLayout(desk) }],
+}
+for (const [name, touch] of Object.entries(touches))
+  test(`one that comes late never moves a window after: ${name}`, () => {
+    for (const [w, h] of [
+      [1024, 600],
+      [1100, 660],
+      [1280, 650],
+    ] as const)
+      for (const [first, second, third, last] of orders([...'abcd']))
+        for (const id of [first, second, third] as string[]) {
+          const some = after(
+            four(w, h),
+            ...[first, second, third].map((each) => fit(each!, 500)),
+          )
+          const touched = after(some, ...touch(some, id))
+          const all = after(touched, fit(last!, 500))
+          expect(at(all, id), `${w}×${h} ${id}`).toEqual(at(touched, id))
+        }
   })
-  const all = after(moved, fit('a', 500))
-  expect(at(all, 'd')).toEqual(at(moved, 'd'))
+
+test('what fills a half hides title bars also when the canvas is scrolled', () => {
+  for (const order of orders([...'bcd'])) {
+    const scrolled = after(
+      four(1280, 650),
+      { do: 'scrolls', scrolls: true },
+      { do: 'scrolled', at: { x: 0, y: 2000 } },
+      { do: 'place', id: 'a', place: 'right' },
+      fit('a', 500),
+      { do: 'front', id: 'a' },
+    )
+    const all = after(scrolled, ...order.map((id) => fit(id, 400)))
+    // Like with no scrolling, and all of them in view
+    for (const id of order) {
+      const { x, y } = at(all, id)
+      expect(y, order.join()).toBeGreaterThanOrEqual(2000)
+      // The left end of its title bar isn't under the half that's taken.
+      expect(x, order.join()).toBeLessThan(640)
+    }
+  }
 })
 
 test('one that couldn’t be loaded isn’t in the way', () => {
