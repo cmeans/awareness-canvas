@@ -161,7 +161,7 @@ export function App() {
 
   if (page.at === 'loading') {
     return (
-      <Frame>
+      <Frame wide={agents}>
         <output className="block">Loading…</output>
       </Frame>
     )
@@ -245,7 +245,7 @@ export function App() {
   }
   if (agents) {
     return (
-      <Frame me={me}>
+      <Frame me={me} wide>
         <Agents
           me={me}
           onMe={changeMe}
@@ -359,9 +359,18 @@ function refreshed(now: Page, next: Page): Page {
 const isWaiting = (request: ApprovalRequest) => request.state === 'waiting'
 
 /** What every page has around it. Signed in, it says as whom: some people have two accounts. */
-function Frame({ me, children }: { me?: Me; children: ReactNode }) {
+function Frame({
+  me,
+  wide = false,
+  children,
+}: {
+  me?: Me
+  /** For a table */
+  wide?: boolean
+  children: ReactNode
+}) {
   return (
-    <div className="mx-auto max-w-2xl px-4 py-6">
+    <div className={`mx-auto px-4 py-6 ${wide ? 'max-w-4xl' : 'max-w-2xl'}`}>
       <header className="mb-8 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 print:hidden">
         <a href="/" className="inline-flex items-center gap-3">
           <picture>

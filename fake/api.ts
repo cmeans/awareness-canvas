@@ -256,7 +256,11 @@ const scenarios: Record<
           kind: 'human',
           changes: undefined,
         }),
-        agent('<b>bold</b>', { kind: 'something-new', keys: [key()] }),
+        agent('<b>bold</b>', {
+          kind: 'something-new',
+          keys: [key()],
+          changes: undefined,
+        }),
       ],
     }),
   ],
