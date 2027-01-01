@@ -6,6 +6,7 @@ import {
   confirmCodes,
   getMe,
   getRequest,
+  isThere,
   linkedId,
   NoAnswer,
   NotOffered,
@@ -146,3 +147,23 @@ test('a call the server doesn’t have isn’t a missing request', async () => {
   reply({ error: { code: 'not_found', message: 'No.' } }, 404)
   await expect(getRequest(id)).rejects.toThrow(Refused)
 })
+
+test.each<[string, boolean, () => Response | Promise<Response>]>([
+  ['its usual reply', true, () => Response.json({ name: 'Chris' })],
+  ['signed out', true, () => refusal('signed_out', 401)],
+  ['its database is away', false, () => refusal('unavailable', 503)],
+  ['a proxy’s 502', false, () => new Response('Bad', { status: 502 })],
+  ['a proxy’s 404', false, () => new Response('Not Found', { status: 404 })],
+  [
+    'JSON that isn’t the server’s',
+    false,
+    () => Response.json({}, { status: 502 }),
+  ],
+  ['no reply', false, () => Promise.reject(new TypeError('Failed to fetch'))],
+])('whether the server is there, from %s: %s', async (_, there, answer) => {
+  vi.stubGlobal('fetch', async () => answer())
+  expect(await isThere()).toBe(there)
+})
+
+const refusal = (code: string, status: number) =>
+  Response.json({ error: { code, message: 'No.' } }, { status })

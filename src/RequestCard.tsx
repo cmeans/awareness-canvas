@@ -12,6 +12,7 @@ import {
 import { CodeField } from './CodeField.tsx'
 import { outcome } from './outcome.ts'
 import { button, card, link, mainButton } from './styles.ts'
+import { useHold } from './useHold.tsx'
 import { when } from './when.ts'
 import { Who } from './Who.tsx'
 import { isEmptyCode, usedCode, wrongCode } from './wrongCode.ts'
@@ -41,6 +42,7 @@ export function RequestCard({
   const [backup, setBackup] = useState(false)
   const [busy, setBusy] = useState(false)
   const sending = useRef(false)
+  const hold = useHold()
   const [problem, setProblem] = useState<Problem | null>(null)
   // No clear answer came, so nobody here knows whether it happened.
   const [unsure, setUnsure] = useState(false)
@@ -75,17 +77,31 @@ export function RequestCard({
     }
   }, [waiting, request.id, request.expires, onChange])
 
-  async function answer(send: () => Promise<ApprovalRequest>) {
+  /** Whether the focus is here, or nowhere. An answer that was held can come much later. */
+  const hasFocus = () =>
+    document.activeElement === document.body ||
+    section.current?.contains(document.activeElement) === true
+
+  async function answer(
+    send: () => Promise<ApprovalRequest>,
+    withCode?: 'app' | 'backup',
+  ) {
     if (sending.current) return
     sending.current = true
     setBusy(true)
     setProblem(null)
-    try {
-      const after = await send()
-      setTakeFocus(true)
-      onChange(after)
-    } catch (error) {
-      explain(error)
+    const notSent = await hold.ready(withCode)
+    if (notSent) {
+      setProblem(notSent)
+      if (notSent.withCode && hasFocus()) input.current?.focus()
+    } else {
+      try {
+        const after = await send()
+        setTakeFocus(hasFocus())
+        onChange(after)
+      } catch (error) {
+        explain(error)
+      }
     }
     sending.current = false
     setBusy(false)
@@ -151,7 +167,8 @@ export function RequestCard({
     if (sending.current) return
     const typed = code.trim()
     setCode('')
-    if (!isEmptyCode(typed)) void answer(() => approve(request.id, typed))
+    if (!isEmptyCode(typed))
+      void answer(() => approve(request.id, typed), backup ? 'backup' : 'app')
     else {
       setProblem({ text: 'Type a code first.', withCode: true })
       input.current?.focus()
@@ -273,6 +290,7 @@ export function RequestCard({
           >
             {problem?.text}
           </p>
+          {hold.notice}
           <div className="mt-4 flex flex-wrap justify-between gap-3">
             <button
               type="button"

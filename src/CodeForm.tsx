@@ -3,6 +3,7 @@ import { type ReactNode, type RefObject, useId, useRef, useState } from 'react'
 import { type Me, NoAnswer, NotOffered, Refused } from './api.ts'
 import { CodeField } from './CodeField.tsx'
 import { link, mainButton } from './styles.ts'
+import { useHold } from './useHold.tsx'
 import { isEmptyCode, usedCode, wrongCode } from './wrongCode.ts'
 
 export type FormProps = {
@@ -49,6 +50,8 @@ export function CodeForm({
     withCode?: boolean
   } | null>(null)
   const input = useRef<HTMLInputElement>(null)
+  const form = useRef<HTMLFormElement>(null)
+  const hold = useHold()
 
   async function submit() {
     if (sendingRef.current) return
@@ -63,10 +66,24 @@ export function CodeForm({
     onBusy(true)
     setMine(true)
     setProblem(null)
-    try {
-      await onSubmit(typed)
-    } catch (error) {
-      await explain(error)
+    const notSent = await hold.ready(
+      needsCode ? (backup ? 'backup' : 'app') : undefined,
+    )
+    if (notSent) {
+      setProblem(notSent)
+      // Unless the person went on elsewhere on the page meanwhile
+      if (
+        notSent.withCode &&
+        (document.activeElement === document.body ||
+          form.current?.contains(document.activeElement))
+      )
+        input.current?.focus()
+    } else {
+      try {
+        await onSubmit(typed)
+      } catch (error) {
+        await explain(error)
+      }
     }
     sendingRef.current = false
     onBusy(false)
@@ -146,6 +163,7 @@ export function CodeForm({
 
   return (
     <form
+      ref={form}
       noValidate
       onSubmit={(event) => {
         event.preventDefault()
@@ -173,9 +191,10 @@ export function CodeForm({
       >
         {problem?.text}
       </p>
+      {hold.notice}
       <button
         type="submit"
-        className={`${mainButton()} ${needsCode ? 'mt-4' : 'not-first:mt-2'}`}
+        className={`${mainButton()} ${needsCode || hold.notice ? 'mt-4' : 'not-first:mt-2'}`}
         aria-disabled={busy}
       >
         {mine ? 'One moment…' : action}

@@ -19,6 +19,7 @@ import { Earlier } from './Earlier.tsx'
 import { Quote } from './Quote.tsx'
 import { RequestCard } from './RequestCard.tsx'
 import { card, link, mainButton } from './styles.ts'
+import { useKeepTrying } from './waiting.ts'
 import { when } from './when.ts'
 import { maybeNotYou } from './wrongCode.ts'
 
@@ -88,12 +89,14 @@ export function App() {
   }, [])
 
   useEffect(() => void reload(), [reload])
+  useKeepTrying(page.at === 'failed', reload)
 
   const before = useRef(page.at)
   useEffect(() => {
     // What had the focus is gone, so take keyboard and screen reader to the new page.
     if (before.current !== page.at && before.current !== 'loading')
-      title.current?.focus()
+      // The pages for codes and agents have a heading of their own.
+      (title.current ?? document.querySelector('h1'))?.focus()
     before.current = page.at
   }, [page.at])
 
@@ -111,10 +114,7 @@ export function App() {
       // "Today" may have become "yesterday".
       setSeen((times) => times + 1)
       // On the codes page the person may be back from their app too.
-      if (
-        page.at === 'failed' ||
-        (page.at === 'ready' && waiting === 0 && !codes && !agents)
-      )
+      if (page.at === 'ready' && waiting === 0 && !codes && !agents)
         void reload()
     }
     document.addEventListener('visibilitychange', back)
@@ -164,7 +164,9 @@ export function App() {
             Awareness can’t answer right now
           </h1>
           <p className="mt-2">
-            Try again in a moment. If that doesn’t help, check your connection.
+            It may be restarting. This page keeps trying, and goes on by itself
+            when Awareness is back. If that takes more than a few minutes, check
+            your connection.
           </p>
           <button
             type="button"

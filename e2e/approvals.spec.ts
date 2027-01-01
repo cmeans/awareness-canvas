@@ -75,7 +75,8 @@ const states: Record<string, (page: Page) => Promise<void>> = {
     await expect(heading(page, 'You’ve been signed out')).toBeFocused()
   },
   'server down': async (page) => {
-    await open(page, 'down')
+    await page.route('**/site/me', (route) => route.abort())
+    await open(page, 'one')
     await expect(
       heading(page, 'Awareness can’t answer right now'),
     ).toBeVisible()
@@ -307,6 +308,7 @@ test('claims nothing when no answer comes, and can check', async ({ page }) => {
 })
 
 test('tries again when the server is down', async ({ page }) => {
+  await stopTheClock(page)
   await open(page, 'down')
   await button(page, 'Try again').click()
   await expect(heading(page, 'Awareness can’t answer right now')).toBeVisible()
@@ -411,6 +413,13 @@ const reply = (page: Page, address: string, status: number, body: object) =>
   page.route(address, (route) => route.fulfill({ status, json: body }))
 const refuse = (page: Page, address: string, status: number, code: string) =>
   reply(page, address, status, { error: { code, message: 'No.' } })
+
+/** Nothing happens by itself, such as trying again. */
+async function stopTheClock(page: Page) {
+  const now = Date.now()
+  await page.clock.install({ time: now })
+  await page.clock.pauseAt(now + 1000)
+}
 
 /** Coming back to the tab. */
 const comeBack = (page: Page) =>
@@ -581,6 +590,7 @@ test('coming back after midnight corrects the days', async ({ page }) => {
 test('earlier requests: tries again, without repeats, focus on the new ones', async ({
   page,
 }) => {
+  await stopTheClock(page)
   await open(page, 'many')
   await expect(heading(page, 'Nothing needs your approval')).toBeVisible()
   const list = '**/site/requests?state=answered*'

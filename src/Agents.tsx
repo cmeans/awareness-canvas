@@ -26,6 +26,8 @@ import { CodeForm } from './CodeForm.tsx'
 import { CopyButton } from './CopyButton.tsx'
 import { Quote } from './Quote.tsx'
 import { button, card, link, mainButton } from './styles.ts'
+import { type Hold, useHold } from './useHold.tsx'
+import { useKeepTrying } from './waiting.ts'
 import { when } from './when.ts'
 import { maybeNotYou } from './wrongCode.ts'
 
@@ -66,6 +68,7 @@ export function Agents({ me, onMe, onSignedOut }: Props) {
   const sendingRef = useRef(false)
   const [busy, setBusy] = useState(false)
   const title = useRef<HTMLHeadingElement>(null)
+  const failedBefore = useRef(false)
 
   // Goes up whenever the list changes here or is asked for again
   const changes = useRef(0)
@@ -91,6 +94,18 @@ export function Agents({ me, onMe, onSignedOut }: Props) {
   useEffect(() => {
     if (me.agents) void loadRef.current()
   }, [me.agents])
+  useKeepTrying(list === 'failed', load)
+  const listed = typeof list !== 'string'
+  useEffect(() => {
+    // "Try again" is gone, and the focus with it.
+    if (
+      listed &&
+      failedBefore.current &&
+      document.activeElement === document.body
+    )
+      title.current?.focus()
+    if (list !== 'loading') failedBefore.current = list === 'failed'
+  }, [list, listed])
 
   const showsKey = made !== null
   const before = useRef(showsKey)
@@ -219,7 +234,7 @@ export function Agents({ me, onMe, onSignedOut }: Props) {
       {list === 'failed' && (
         <>
           <p role="alert" className="mt-5">
-            Your agents couldn’t be loaded.
+            Your agents couldn’t be loaded. This page keeps trying.
           </p>
           <button
             type="button"
@@ -637,11 +652,13 @@ function Action({
   onRun: () => Promise<void>
 }) {
   const [problem, setProblem] = useState('')
+  const hold = useHold()
   return (
     <>
       <p role="alert" className="font-medium text-critical not-empty:mt-2">
         {problem}
       </p>
+      {hold.notice}
       <button
         type="button"
         className={`${mainButton(destructive)} my-2`}
@@ -649,6 +666,7 @@ function Action({
         onClick={() =>
           send(
             shared,
+            hold,
             setProblem,
             onRun,
             async () =>
@@ -675,6 +693,7 @@ function AddAgent({
   const [name, setName] = useState('')
   const [kind, setKind] = useState('ai-agent')
   const [problem, setProblem] = useState('')
+  const hold = useHold()
   const input = useRef<HTMLInputElement>(null)
   return (
     <section className={`${card()} mt-5`}>
@@ -692,6 +711,7 @@ function AddAgent({
           }
           void send(
             shared,
+            hold,
             (text) => {
               setProblem(text)
               if (text) input.current?.focus()
@@ -748,6 +768,7 @@ function AddAgent({
         >
           {problem}
         </p>
+        {hold.notice}
         <button
           type="submit"
           className={`${mainButton()} mt-4`}
@@ -775,6 +796,7 @@ const words: Record<string, string> = {
 /** Does one thing at a time, and says what went wrong. */
 async function send(
   { sendingRef, onBusy, onSignedOut }: Shared,
+  hold: Hold,
   onProblem: (text: string) => void,
   run: () => Promise<void>,
   /** What to say when it may or may not have happened */
@@ -785,7 +807,9 @@ async function send(
   onBusy(true)
   onProblem('')
   try {
-    await run()
+    const notSent = await hold.ready()
+    if (notSent) onProblem(notSent.text)
+    else await run()
   } catch (error) {
     if (error instanceof Refused && error.code === 'signed_out') onSignedOut()
     else if (isUnsure(error)) {

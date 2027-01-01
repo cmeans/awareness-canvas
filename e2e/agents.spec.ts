@@ -293,6 +293,10 @@ test('the sign-in ends while the page is open', async ({ page }) => {
 })
 
 test('the list can’t be loaded at first', async ({ page }) => {
+  // So that it doesn't try again by itself before the button is pressed
+  const now = Date.now()
+  await page.clock.install({ time: now })
+  await page.clock.pauseAt(now + 1000)
   await page.goto('/site/fake?scenario=one')
   let fail = true
   await page.route('**/site/agents', (route) =>
