@@ -155,7 +155,7 @@ Agreed between the Dev sessions on 2027-01-01. The server doesn't have these cal
 | `GET /site/layout` | `{"version": "...", "layout": {...}}`, or both null if there's none |
 | `PUT /site/layout` with the version it had and the new layout | The same, as it is now |
 
-- Alerts and reminders take `limit` (at most 100) and `offset`, and say how many there are in all: `{"entries": [...], "has_more": false, "total": 212}`. Activity has no `total`, and takes `before` with the cursor from the last reply instead of `offset`.
+- Alerts and reminders take `limit` (at most 100) and `offset`, and say how many there are in all: `{"entries": [...], "has_more": false, "total": 212}`. Activity has no `total`. Its reply has the cursor for the next part in `next` (null at the end), to send as `before` instead of `offset`.
 - Reading through these calls isn't logged as reading the entries.
 - An alert has `id`, `source`, `level`, `message`, `created`, `updated` and `suppressed`.
 - A reminder has `id`, `goal`, `state`, `urgency`, `due` (or null), `source`, `tags`, `created`, `updated`, `created_by` and `updated_by`, like `requested_by` above. One that's past due can still be `pending`, so the page goes by the time.

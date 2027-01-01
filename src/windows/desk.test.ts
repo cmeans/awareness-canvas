@@ -162,3 +162,14 @@ test('resets to the first places, with everything open', () => {
   const reset = after(moved, { do: 'reset' }, fit('a'))
   expect(at(reset, 'a')).toEqual(at(one, 'a'))
 })
+
+test('counts what’s worth saving: not what the page does, and a drag once', () => {
+  expect(one.edits).toBe(0)
+  const held = change(one, drag(one, 30, 0, { pointer: 200 }))
+  expect(held.edits).toBe(0)
+  expect(change(held, { do: 'drop', id: 'a', was: win(one, 'a') }).edits).toBe(
+    1,
+  )
+  expect(after(one, drag(one, 30, 0)).edits).toBe(1)
+  expect(after(one, { do: 'close', id: 'a' }, { do: 'tidy' }).edits).toBe(2)
+})

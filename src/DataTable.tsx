@@ -27,6 +27,10 @@ type Props<Row> = {
   /** If the server has more rows than these */
   onMore?: () => void
   loadingMore?: boolean
+  /** How many there are in all, if the server said and these aren't all */
+  total?: number | null
+  /** For long text: the first column over the full width, and the others small below it */
+  list?: boolean
 }
 
 /** Rows to sort, filter, search and open. The same one in the chat and on the canvas. */
@@ -42,6 +46,8 @@ export function DataTable<Row>({
   empty,
   onMore,
   loadingMore = false,
+  total = null,
+  list = false,
 }: Props<Row>) {
   const here = useId()
   const shown = shownRows(rows, columns, view)
@@ -99,6 +105,34 @@ export function DataTable<Row>({
               </select>
             </label>
           ))}
+        {list && (
+          <label className="min-w-0">
+            <span className="text-sm text-quiet">Sort by</span>
+            <select
+              value={
+                view.sort
+                  ? `${view.sort.descending ? '-' : '+'}${view.sort.column}`
+                  : ''
+              }
+              onChange={({ target: { value } }) =>
+                change({
+                  sort: value
+                    ? { column: value.slice(1), descending: value[0] === '-' }
+                    : null,
+                })
+              }
+              className={`${field} block max-w-48`}
+            >
+              <option value="">As it came</option>
+              {columns.map(({ name: column }) => (
+                <Fragment key={column}>
+                  <option value={`+${column}`}>{column} ↑</option>
+                  <option value={`-${column}`}>{column} ↓</option>
+                </Fragment>
+              ))}
+            </select>
+          </label>
+        )}
       </search>
       <p className="mt-2 text-sm text-quiet">
         <output>
@@ -106,7 +140,8 @@ export function DataTable<Row>({
             ? `${shown.length} of ${rows.length} shown`
             : `${rows.length} shown`}
         </output>
-        {onMore && '. There are more, which aren’t searched or sorted yet.'}
+        {onMore &&
+          `${total === null ? '. There are more' : ` of ${total}`}. The rest isn’t searched or sorted yet.`}
       </p>
       {shown.length === 0 ? (
         <p className="mt-3">
@@ -121,6 +156,52 @@ export function DataTable<Row>({
             </button>
           )}
         </p>
+      ) : list ? (
+        <ul aria-label={name} className="mt-2">
+          {shown.map((row) => {
+            const key = id(row)
+            const open = view.open.includes(key)
+            const inside = `${here}-${key}`
+            const [main, ...others] = columns
+            const cell = (column: Column<Row>) =>
+              show(column.name, row) ?? <Plain text={column.text(row)} />
+            return (
+              <li key={key} className="border-t border-line py-2">
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  aria-controls={open ? inside : undefined}
+                  className="flex w-full cursor-pointer text-left font-medium"
+                  onClick={() => toggle(key)}
+                >
+                  <span aria-hidden="true" className="w-5 shrink-0 text-quiet">
+                    {open ? '▾' : '▸'}
+                  </span>
+                  <span
+                    className={`min-w-0 wrap-anywhere ${open ? 'whitespace-pre-wrap' : 'line-clamp-2'}`}
+                  >
+                    {cell(main)}
+                  </span>
+                </button>
+                <dl className="flex flex-wrap gap-x-4 pl-5 text-sm text-quiet">
+                  {others
+                    .filter((column) => column.text(row) !== '')
+                    .map((column) => (
+                      <div key={column.name} className="min-w-0">
+                        <dt className="inline">{column.name}: </dt>
+                        <dd className="inline wrap-anywhere">{cell(column)}</dd>
+                      </div>
+                    ))}
+                </dl>
+                {open && (
+                  <div id={inside} className="mt-2 pl-5 text-sm">
+                    {details(row)}
+                  </div>
+                )}
+              </li>
+            )
+          })}
+        </ul>
       ) : (
         <table
           aria-label={name}
@@ -187,7 +268,7 @@ export function DataTable<Row>({
                       const text = show(column.name, row) ?? (
                         <Plain text={column.text(row)} />
                       )
-                      const look = `border-t border-line py-2 pr-3 align-top wrap-anywhere ${column.minor ? minor : ''}`
+                      const look = `border-t border-line py-2 pr-3 align-top ${column.text(row).length <= SHORT ? 'whitespace-nowrap' : 'wrap-anywhere'} ${column.minor ? minor : ''}`
                       return index === 0 ? (
                         <th
                           key={column.name}
@@ -263,6 +344,9 @@ export function DataTable<Row>({
     </div>
   )
 }
+
+/** Up to this many letters, a cell stays on one line: “updated” must not become “update d”. */
+const SHORT = 12
 
 const field =
   'min-h-11 rounded-xl border border-quiet bg-surface px-3 text-text'

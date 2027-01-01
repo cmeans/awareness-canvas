@@ -11,7 +11,16 @@ const some: Row[] = [
   { id: 'b', goal: 'Book the\u202E car', urgency: 'high' },
 ]
 
-function Table({ rows = some, onMore }: { rows?: Row[]; onMore?: () => void }) {
+function Table({
+  rows = some,
+  onMore,
+  ...more
+}: {
+  rows?: Row[]
+  onMore?: () => void
+  list?: boolean
+  total?: number
+}) {
   const [view, setView] = useState(plainView)
   return (
     <DataTable
@@ -33,6 +42,7 @@ function Table({ rows = some, onMore }: { rows?: Row[]; onMore?: () => void }) {
       onView={setView}
       empty="You have no reminders."
       {...(onMore ? { onMore } : {})}
+      {...more}
     />
   )
 }
@@ -97,7 +107,34 @@ test('keeps the filters when a refresh leaves no rows', () => {
 test('says that rows still on the server aren’t searched, and gets them', () => {
   const more = vi.fn()
   render(<Table onMore={more} />)
-  expect(screen.getByText(/aren’t searched or sorted yet/)).toBeTruthy()
+  expect(screen.getByText(/isn’t searched or sorted yet/)).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Load more' }))
   expect(more).toHaveBeenCalledOnce()
+})
+
+test('says how many there are in all, if it’s known', () => {
+  render(<Table onMore={() => undefined} total={230} />)
+  expect(screen.getByText(/2 shown/).parentElement?.textContent).toContain(
+    'of 230',
+  )
+})
+
+test('as a list: sorts, opens a row, and shows what’s hidden', () => {
+  render(<Table list />)
+  const items = () =>
+    screen.getAllByRole('listitem').map((item) => item.textContent)
+  expect(items()[0]).toContain('Call the plumber')
+  fireEvent.change(screen.getByLabelText('Sort by'), {
+    target: { value: '-Urgency' },
+  })
+  expect(items()[0]).toContain('Call the plumber')
+  fireEvent.change(screen.getByLabelText('Sort by'), {
+    target: { value: '+Urgency' },
+  })
+  expect(items()[0]).toContain('Book the')
+  expect(items()[0]).not.toContain('\u202E')
+  const [first] = screen.getAllByRole('button')
+  fireEvent.click(first as HTMLElement)
+  expect(first?.getAttribute('aria-expanded')).toBe('true')
+  expect(screen.getByText('All about b')).toBeTruthy()
 })

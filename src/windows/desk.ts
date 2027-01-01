@@ -39,6 +39,19 @@ export type Desk = {
   offer: 'left' | 'right' | null
   /** For screen readers */
   said: string
+  /** How many times the person changed something that's worth keeping */
+  edits: number
+}
+
+/** What's kept of a desk: places and settings */
+export type Layout = {
+  scrolls: boolean
+  opens: Desk['opens']
+  order: PanelId[]
+  wins: Record<
+    PanelId,
+    Pick<Win, 'rect' | 'place' | 'open' | 'minimized' | 'every'>
+  >
 }
 export type Action =
   | { do: 'canvas'; size: Size }
@@ -63,6 +76,7 @@ export type Action =
   | { do: 'tidy' | 'reset' }
   | { do: 'add'; id: PanelId; title: string; every: number; wide: number }
   | { do: 'refit'; id: PanelId }
+  | { do: 'load'; layout: Layout }
   | { do: 'fit'; id: PanelId; h: number }
 
 /** Around and between windows that are lined up. Leaves room to grab their edges. */
@@ -108,7 +122,7 @@ export function shown(
   return allowed(rect, c, scrolls)
 }
 
-const isUp = (win: Win) => win.open && !win.minimized
+export const isUp = (win: Win) => win.open && !win.minimized
 
 /** How big the canvas must be at least, or 0 where the visible part is enough. */
 export function reach({ canvas: c, scrolls, at, wins }: Desk): Size {
@@ -269,6 +283,7 @@ export const empty: Desk = {
   order: [],
   offer: null,
   said: '',
+  edits: 0,
 }
 
 const placed: Record<Place, string> = {
@@ -278,7 +293,26 @@ const placed: Record<Place, string> = {
   full: 'is maximized',
 }
 
+const passing: ReadonlySet<Action['do']> = new Set([
+  'canvas',
+  'scrolled',
+  'front',
+  'cancel',
+  'add',
+  'fit',
+  'load',
+])
+
 export function change(desk: Desk, action: Action): Desk {
+  const next = changed(desk, action)
+  // By pointer, a drag counts once it's let go.
+  const still = action.do === 'drag' && action.pointer !== undefined
+  return passing.has(action.do) || still
+    ? next
+    : { ...next, edits: desk.edits + 1 }
+}
+
+function changed(desk: Desk, action: Action): Desk {
   const { canvas, wins, order } = desk
   const set = (id: PanelId, next: Partial<Win>, more?: Partial<Desk>) => ({
     ...desk,
@@ -409,6 +443,7 @@ export function change(desk: Desk, action: Action): Desk {
     }
     case 'add': {
       const { id, title, every, wide } = action
+      if (wins[id]) return desk
       const win: Win = {
         title,
         wide,
@@ -445,6 +480,26 @@ export function change(desk: Desk, action: Action): Desk {
       const below = Math.max(MIN.h, canvas.h - GAP - win.rect.y)
       const rect = free ? { ...all, ...free } : size(below)
       return set(action.id, { fits: false, rect })
+    }
+    case 'load': {
+      const { layout } = action
+      const { scrolls, opens } = layout
+      const next = { ...wins }
+      for (const [id, win] of Object.entries(wins)) {
+        const saved = Object.hasOwn(layout.wins, id) && layout.wins[id]
+        if (saved) next[id] = { ...win, ...saved, fits: false }
+      }
+      // Only panels the page has. One that's new since then comes in front.
+      const known = layout.order.filter((id) => Object.hasOwn(wins, id))
+      const others = order.filter((id) => !known.includes(id))
+      return {
+        ...desk,
+        scrolls,
+        opens,
+        wins: next,
+        order: [...known, ...others],
+        at: { x: 0, y: 0 },
+      }
     }
   }
 }

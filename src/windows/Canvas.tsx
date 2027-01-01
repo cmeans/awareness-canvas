@@ -2,6 +2,7 @@
 import {
   type Dispatch,
   type ReactNode,
+  useEffect,
   useLayoutEffect,
   useReducer,
   useRef,
@@ -12,10 +13,13 @@ import {
   change,
   type Desk,
   empty,
+  isUp,
+  type Layout,
   type PanelId,
   reach,
   shown,
 } from './desk.ts'
+import { toLayout } from './layout.ts'
 import { Window } from './Window.tsx'
 import './windows.css'
 
@@ -42,10 +46,37 @@ const barButton =
   'flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-3 font-medium hover:bg-page focus-visible:outline-3 focus-visible:outline-accent pointer-coarse:min-h-11'
 
 /** Panels as windows to move and size, or below each other where there's little room. */
-export function Canvas({ panels }: { panels: readonly Panel[] }) {
+export function Canvas({
+  panels,
+  saved = null,
+  onLayout,
+}: {
+  panels: readonly Panel[]
+  /** Where the windows were. A new one moves them again. */
+  saved?: Layout | null
+  /** After the person moved or set something */
+  onLayout?: (layout: Layout) => void
+}) {
   const isRoomy = useSyncExternalStore(onRoomy, () => matchMedia(roomy).matches)
   // Up here, so that what was closed stays closed after a while with little room
   const [desk, act] = useReducer(change, empty)
+  const told = useRef(0)
+  const { edits } = desk
+  // Their contents still decide how high these are.
+  const settling = Object.values(desk.wins).some((win) => isUp(win) && win.fits)
+  useEffect(() => {
+    if (edits === told.current || settling) return
+    told.current = edits
+    onLayout?.(toLayout(desk))
+  }, [edits, settling, desk, onLayout])
+  // Runs after the windows were added, below.
+  const measured = desk.canvas.w > 0
+  const loaded = useRef<Layout>(null)
+  useLayoutEffect(() => {
+    if (!measured || !saved || loaded.current === saved) return
+    loaded.current = saved
+    act({ do: 'load', layout: saved })
+  }, [measured, saved])
   return isRoomy ? (
     <Windows panels={panels} desk={desk} act={act} />
   ) : (
@@ -107,8 +138,8 @@ function Windows({
     // Where they go depends on the size of the canvas.
     if (!measured) return
     for (const { id, title, every, wide } of panels)
-      if (!desk.wins[id]) act({ do: 'add', id, title, every, wide })
-  }, [measured, panels, desk.wins, act])
+      act({ do: 'add', id, title, every, wide })
+  }, [measured, panels, act])
 
   const open = (id: PanelId) => {
     act({ do: 'open', id })
@@ -196,7 +227,7 @@ function Windows({
           }}
         >
           {wins
-            .filter(({ win }) => win.open && !win.minimized)
+            .filter(({ win }) => isUp(win))
             .map(({ id, win, body }) => (
               <Window
                 key={id}

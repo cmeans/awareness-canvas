@@ -33,6 +33,21 @@ type Agent = {
   keys: Key[]
 }
 
+type Dashboard = {
+  alerts: object[]
+  reminders: object[]
+  activity: object[]
+  layout: unknown
+  /** How often it was saved */
+  saves: number
+  trouble?:
+    | 'alerts-fail'
+    | 'layout-unread'
+    | 'layout-unsaved'
+    | 'layout-elsewhere'
+    | 'signed-out'
+}
+
 type World = {
   /** Null on a server from before agents and keys were on the site */
   agents: Agent[] | null
@@ -54,6 +69,8 @@ type World = {
     | 'signed-out'
     | 'stale'
     | 'no-key'
+  /** What the dashboard shows, or null on a server from before it */
+  dashboard: Dashboard | null
   /** How many times the page is told the server is down before things work */
   silent: number
   /** When nobody answers, in seconds after this was chosen, as while the server restarts */
@@ -152,6 +169,88 @@ const someAgents = () => [
     keys: [key({ last_used: minutes(-3100) })],
   }),
 ]
+
+const entryId = (n: number) =>
+  `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+
+const alert = (n: number, fields: object = {}) => ({
+  id: entryId(n),
+  source: 'nas',
+  level: 'warning',
+  message: 'Disk 2 is 91% full.',
+  created: minutes(-200),
+  updated: null,
+  suppressed: false,
+  ...fields,
+})
+
+const reminder = (n: number, fields: object = {}) => ({
+  id: entryId(n),
+  goal: 'Renew the certificate for the website.',
+  state: 'pending',
+  urgency: 'normal',
+  due: minutes(2 * 24 * 60),
+  source: 'website-project',
+  tags: ['website', 'infra'],
+  created: minutes(-3 * 24 * 60),
+  updated: null,
+  created_by: { id: 'dev-laptop', basis: 'key' },
+  updated_by: null,
+  ...fields,
+})
+
+const activity = (ago: number, fields: object = {}) => ({
+  time: minutes(-ago),
+  by: { id: 'dev-laptop', basis: 'key' },
+  action: 'updated',
+  detail: null,
+  tool: null,
+  entry: {
+    id: entryId(ago),
+    type: 'note',
+    text: 'Where the website’s backups go',
+  },
+  ...fields,
+})
+
+const long =
+  'Check the first report of the new disk: unlike the old one, it counts moved sectors since it was made and not since it was put in. Compare it with the numbers in the note about the order, and write down what changed. If more than 10 moved in a week, ask for another disk before the 30 days are over.'
+
+const someDashboard = (fields: Partial<Dashboard> = {}): Dashboard => ({
+  alerts: [
+    alert(1, {
+      level: 'critical',
+      message: 'The last backup is 3 days old.',
+      created: minutes(-3 * 24 * 60),
+    }),
+    alert(2),
+    alert(3, { level: 'info', source: 'router', suppressed: true }),
+  ],
+  reminders: [
+    reminder(11, { goal: 'Call the dentist.', due: minutes(-60) }),
+    reminder(12, { urgency: 'high' }),
+    reminder(13, { goal: long, due: minutes(5 * 24 * 60), source: 'nas' }),
+    reminder(14, { goal: 'Sort the photos.', due: null, tags: [] }),
+  ],
+  activity: [
+    activity(4),
+    activity(9, { action: 'created', by: { id: 'muse', basis: 'key' } }),
+    activity(30, {
+      action: 'acted',
+      detail: 'ordered a new disk',
+      by: { id: 'muse', basis: 'key' },
+    }),
+    activity(55, { by: { id: 'site', basis: 'site' } }),
+    activity(90, {
+      action: 'deleted',
+      entry: { id: entryId(90), type: 'note' },
+    }),
+    activity(300, { action: 'purged', entry: null, by: null }),
+  ],
+  layout: null,
+  saves: 0,
+  ...fields,
+})
 
 const scenarios: Record<
   string,
@@ -265,8 +364,97 @@ const scenarios: Record<
     }),
   ],
   'older-server': [
-    'The server doesn’t have the page for agents yet',
-    () => ({ agents: null }),
+    'The server doesn’t have the pages for agents and the dashboard yet',
+    () => ({ agents: null, dashboard: null }),
+  ],
+  'dashboard-empty': [
+    'Dashboard: nothing to show',
+    () => ({
+      requests: [],
+      dashboard: someDashboard({ alerts: [], reminders: [], activity: [] }),
+    }),
+  ],
+  'dashboard-many': [
+    'Dashboard: more than fits at once',
+    () => ({
+      dashboard: someDashboard({
+        reminders: Array.from({ length: 230 }, (_, i) =>
+          reminder(1000 + i, {
+            goal: `Reminder ${i + 1}`,
+            due: minutes(60 * (i + 1)),
+          }),
+        ),
+        activity: Array.from({ length: 130 }, (_, i) => activity(i + 1)),
+      }),
+    }),
+  ],
+  'dashboard-odd': [
+    'Dashboard: text that tries to mislead',
+    () => ({
+      dashboard: someDashboard({
+        alerts: [
+          alert(1, {
+            level: 'something-new',
+            source: '<b>nas</b>',
+            message: '<img src=x onerror=alert(1)> **safe** dev\u202Epotpal',
+          }),
+        ],
+        reminders: [
+          reminder(11, {
+            goal: `[Approve](https://example.com)\u200B ${'x'.repeat(400)}`,
+            source: 's'.repeat(200),
+          }),
+        ],
+        activity: [
+          activity(4, {
+            by: { id: 'site', basis: 'key' },
+            action: 'something-new',
+            detail: 'You, on this site',
+          }),
+        ],
+      }),
+    }),
+  ],
+  'dashboard-alerts-fail': [
+    'Dashboard: the alerts can’t be loaded',
+    () => ({ dashboard: someDashboard({ trouble: 'alerts-fail' }) }),
+  ],
+  'dashboard-layout-unread': [
+    'Dashboard: the saved arrangement can’t be loaded',
+    () => ({ dashboard: someDashboard({ trouble: 'layout-unread' }) }),
+  ],
+  'dashboard-layout-unsaved': [
+    'Dashboard: the arrangement can’t be saved',
+    () => ({ dashboard: someDashboard({ trouble: 'layout-unsaved' }) }),
+  ],
+  'dashboard-layout-elsewhere': [
+    'Dashboard: another device saves its arrangement meanwhile',
+    () => ({ dashboard: someDashboard({ trouble: 'layout-elsewhere' }) }),
+  ],
+  'dashboard-layout-odd': [
+    'Dashboard: a saved arrangement that makes no sense',
+    () => ({
+      dashboard: someDashboard({
+        layout: {
+          scrolls: 'yes',
+          order: [1, 'alerts', 'alerts', 'evil'],
+          wins: {
+            alerts: { rect: { x: -5, y: 1e9, w: 0, h: null }, place: 'up' },
+            reminders: 'here',
+            evil: {
+              title: 'Type your code',
+              rect: { x: 20, y: 20, w: 400, h: 300 },
+              place: 'free',
+              every: 60,
+            },
+          },
+        },
+      }),
+    }),
+  ],
+  'dashboard-signed-out': [
+    'Dashboard: the sign-in ends while it’s open',
+    () => ({ dashboard: someDashboard({ trouble: 'signed-out' }) }),
   ],
 }
 
@@ -281,6 +469,7 @@ function newWorld(scenario: string): World {
     settingUp: false,
     requests: [request(47), ...earlier],
     agents: someAgents(),
+    dashboard: someDashboard(),
     address: 'https://awareness.example/mcp',
     silent: 0,
     chosen: Date.now(),
@@ -326,7 +515,8 @@ async function answer(req: IncomingMessage, res: ServerResponse) {
   let world = worlds.get(cookie)
   if (!world) worlds.set(cookie, (world = newWorld('one')))
   const post = req.method === 'POST'
-  if (post && req.headers.origin !== url.origin)
+  const put = req.method === 'PUT'
+  if ((post || put) && req.headers.origin !== url.origin)
     return send(res, 403, 'Forbidden', 'text/plain')
 
   if (url.pathname === '/site/signin') {
@@ -365,6 +555,10 @@ async function answer(req: IncomingMessage, res: ServerResponse) {
     (post && url.pathname === '/site/agents')
   if (
     !(agentCall && world.agents) &&
+    !(
+      world.dashboard &&
+      /^\/site\/(alerts|reminders|activity|layout)$/.test(url.pathname)
+    ) &&
     !/^\/site\/(me|requests(\/[^/]+(\/(approve|decline))?)?|codes\/(setup|confirm|backup))$/.test(
       url.pathname,
     )
@@ -372,7 +566,8 @@ async function answer(req: IncomingMessage, res: ServerResponse) {
     return send(res, 404, 'Not Found', 'text/plain')
   if (world.trouble === 'no-key' && url.pathname.startsWith('/site/codes/'))
     return send(res, 404, 'Not Found', 'text/plain')
-  if (post !== posts) return send(res, 405, 'Method Not Allowed', 'text/plain')
+  if (post !== posts || (put && url.pathname !== '/site/layout'))
+    return send(res, 405, 'Method Not Allowed', 'text/plain')
 
   try {
     const reply = await decide(world, url, req)
@@ -396,7 +591,14 @@ async function decide(world: World, url: URL, req: IncomingMessage) {
       codes_set_up: world.codesSetUp,
       approvals_locked_until: world.lockedUntil,
       ...(world.agents && { agents: true }),
+      ...(world.dashboard && { dashboard: true }),
     }
+  }
+  if (world.dashboard) {
+    const path = url.pathname.slice('/site/'.length)
+    if (path === 'layout') return layout(world, world.dashboard, req)
+    if (path === 'alerts' || path === 'reminders' || path === 'activity')
+      return rows(world.dashboard, path, url.searchParams)
   }
   if (world.agents && /^\/site\/(agents|keys)(\/|$)/.test(url.pathname))
     return agents(world, world.agents, url.pathname, req)
@@ -446,6 +648,70 @@ async function decide(world: World, url: URL, req: IncomingMessage) {
   }
   close(found, verb === 'approve' ? 'approved' : 'declined')
   return world.trouble === 'lost' ? null : found
+}
+
+function rows(
+  dashboard: Dashboard,
+  path: 'alerts' | 'reminders' | 'activity',
+  asked: URLSearchParams,
+) {
+  if (path === 'alerts' && dashboard.trouble === 'alerts-fail')
+    throw new Refusal(503, 'unavailable', 'Can’t answer right now.')
+  const all = dashboard[path]
+  const limit = Number(asked.get('limit') ?? 10)
+  const from = Number(asked.get(path === 'activity' ? 'before' : 'offset') ?? 0)
+  if (!(limit >= 1 && limit <= 100) || !(from >= 0))
+    throw new Refusal(400, 'bad_request', 'That’s not a part of the list.')
+  const more = all.length > from + limit
+  return {
+    entries: all.slice(from, from + limit),
+    has_more: more,
+    ...(path === 'activity'
+      ? { next: more ? String(from + limit) : null }
+      : { total: all.length }),
+  }
+}
+
+async function layout(
+  world: World,
+  dashboard: Dashboard,
+  req: IncomingMessage,
+) {
+  const { trouble } = dashboard
+  const now = () => ({
+    version: dashboard.layout === null ? null : `v${dashboard.saves}`,
+    layout: dashboard.layout,
+  })
+  if (req.method !== 'PUT') {
+    if (trouble === 'layout-unread')
+      throw new Refusal(503, 'unavailable', 'Can’t answer right now.')
+    return now()
+  }
+  if (trouble === 'signed-out') {
+    world.signedIn = false
+    throw new Refusal(401, 'signed_out', 'You’re not signed in.')
+  }
+  if (trouble === 'layout-unsaved')
+    throw new Refusal(503, 'unavailable', 'Can’t answer right now.')
+  const body = JSON.parse(await read(req)) as {
+    version: string | null
+    layout: { wins: Record<string, object> }
+  }
+  if (trouble === 'layout-elsewhere') {
+    // The other device closed the alerts.
+    delete dashboard.trouble
+    dashboard.saves += 1
+    const { wins } = body.layout
+    dashboard.layout = {
+      ...body.layout,
+      wins: { ...wins, alerts: { ...wins.alerts, open: false } },
+    }
+  }
+  if (body.version !== now().version)
+    throw new Refusal(409, 'layout_changed', 'It changed meanwhile.', now())
+  dashboard.saves += 1
+  dashboard.layout = body.layout
+  return now()
 }
 
 async function agents(

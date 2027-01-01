@@ -24,6 +24,8 @@ export type Me = {
   lockedUntil: string | null
   /** Whether the server has agents and keys to show */
   agents: boolean
+  /** Whether the server has the dashboard's calls */
+  dashboard: boolean
 }
 
 /** The server said no, and said why. */
@@ -32,6 +34,8 @@ export class Refused extends Error {
   readonly triesLeft: number | null
   readonly until: string | null
   readonly request: ApprovalRequest | null
+  /** The one another device saved meanwhile */
+  readonly layout: SavedLayout | null
 
   constructor(error: Record<string, unknown>) {
     super(
@@ -44,6 +48,7 @@ export class Refused extends Error {
       typeof error.tries_left === 'number' ? error.tries_left : null
     this.until = isTime(error.until) ? error.until : null
     this.request = isObject(error.request) ? readRequest(error.request) : null
+    this.layout = this.code === 'layout_changed' ? readSaved(error) : null
   }
 }
 
@@ -63,6 +68,7 @@ export async function getMe(): Promise<Me> {
       ? me.approvals_locked_until
       : null,
     agents: me.agents === true,
+    dashboard: me.dashboard === true,
   }
 }
 
@@ -191,6 +197,96 @@ export async function makeKey(id: string, days: number, code: string) {
 export const cancelKey = async (id: string) =>
   readKey(await call(`/site/keys/${encodeURIComponent(id)}/cancel`, {}))
 
+export type Alert = {
+  id: string
+  source: string
+  level: string
+  message: string
+  created: string
+  suppressed: boolean
+}
+
+export type Reminder = {
+  id: string
+  goal: string
+  state: string
+  urgency: string
+  due: string | null
+  source: string
+  tags: string[]
+  created: string
+  createdBy: Party | null
+}
+
+export type Activity = {
+  time: string
+  by: Party | null
+  action: string
+  /** The agent's own words for what it did */
+  detail: string | null
+  tool: string | null
+  /** Null if it's gone for good. Without text if it's in the trash. */
+  entry: { id: string; type: string; text: string | null } | null
+}
+
+/** Part of a list, and where the next part starts, if there is one */
+export type Part<Row> = {
+  rows: Row[]
+  next: string | null
+  /** How many there are in all, if the server says */
+  total: number | null
+}
+
+const atOnce = 100
+
+export const getAlerts = (from: string | null) =>
+  getPart('/site/alerts', from, readAlert)
+/** The open ones */
+export const getReminders = (from: string | null) =>
+  getPart('/site/reminders', from, readReminder)
+
+async function getPart<Row>(
+  address: string,
+  from: string | null,
+  read: (value: unknown) => Row,
+): Promise<Part<Row>> {
+  const offset = Number(from ?? 0)
+  const list = await call(`${address}?limit=${atOnce}&offset=${offset}`)
+  if (!Array.isArray(list.entries)) throw new NoAnswer()
+  return {
+    rows: list.entries.map(read),
+    next: list.has_more === true ? String(offset + list.entries.length) : null,
+    total: typeof list.total === 'number' ? list.total : null,
+  }
+}
+
+export async function getActivity(
+  from: string | null,
+): Promise<Part<Activity>> {
+  const before = from === null ? '' : `&before=${encodeURIComponent(from)}`
+  const list = await call(`/site/activity?limit=${atOnce}${before}`)
+  if (!Array.isArray(list.entries)) throw new NoAnswer()
+  return {
+    rows: list.entries.map(readActivity),
+    next:
+      list.has_more === true && typeof list.next === 'string'
+        ? list.next
+        : null,
+    total: null,
+  }
+}
+
+/** Where the windows are, as the server keeps it. What's in it is for the page to check. */
+export type SavedLayout = { version: string | null; layout: unknown }
+
+export const getLayout = async () => readSaved(await call('/site/layout'))
+export const saveLayout = async (version: string | null, layout: object) =>
+  readSaved(await call('/site/layout', { version, layout }, undefined, 'PUT'))
+
+/** Whether the address asks for the dashboard. */
+export const asksForDashboard = (search: string) =>
+  new URLSearchParams(search).has('dashboard')
+
 /** Whether the address asks for the page for agents and their keys. */
 export const asksForAgents = (search: string) =>
   new URLSearchParams(search).has('agents')
@@ -213,6 +309,7 @@ async function call(
   body?: object,
   // The server gives up on its own database after 20 seconds, and says so.
   patience = 30_000,
+  method: 'POST' | 'PUT' = 'POST',
 ): Promise<Record<string, unknown>> {
   let response: Response
   let reply: unknown
@@ -220,7 +317,9 @@ async function call(
     response = await fetch(address, {
       signal: AbortSignal.timeout(patience),
       ...(body && {
-        method: 'POST',
+        method,
+        // The last places are saved when the person leaves the page.
+        keepalive: method === 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       }),
@@ -316,6 +415,72 @@ function readKey(value: unknown): Key {
     lastUsed: isTime(value.last_used) ? value.last_used : null,
   }
 }
+
+function readAlert(value: unknown): Alert {
+  if (
+    !isObject(value) ||
+    typeof value.id !== 'string' ||
+    typeof value.message !== 'string' ||
+    !isTime(value.created)
+  )
+    throw new NoAnswer()
+  return {
+    id: value.id,
+    source: text(value.source),
+    level: text(value.level),
+    message: value.message,
+    created: value.created,
+    suppressed: value.suppressed === true,
+  }
+}
+
+function readReminder(value: unknown): Reminder {
+  if (
+    !isObject(value) ||
+    typeof value.id !== 'string' ||
+    typeof value.goal !== 'string' ||
+    !isTime(value.created)
+  )
+    throw new NoAnswer()
+  return {
+    id: value.id,
+    goal: value.goal,
+    state: text(value.state),
+    urgency: text(value.urgency),
+    due: isTime(value.due) ? value.due : null,
+    source: text(value.source),
+    tags: Array.isArray(value.tags) ? value.tags.map(text) : [],
+    created: value.created,
+    createdBy: readParty(value.created_by),
+  }
+}
+
+function readActivity(value: unknown): Activity {
+  if (!isObject(value) || !isTime(value.time)) throw new NoAnswer()
+  const { entry } = value
+  return {
+    time: value.time,
+    by: readParty(value.by),
+    action: text(value.action),
+    detail: text(value.detail) || null,
+    tool: text(value.tool) || null,
+    entry:
+      isObject(entry) && typeof entry.id === 'string'
+        ? {
+            id: entry.id,
+            type: text(entry.type),
+            text: text(entry.text) || null,
+          }
+        : null,
+  }
+}
+
+const readSaved = (value: Record<string, unknown>): SavedLayout => ({
+  version: typeof value.version === 'string' ? value.version : null,
+  layout: value.layout ?? null,
+})
+
+const text = (value: unknown) => (typeof value === 'string' ? value : '')
 
 function readParty(value: unknown): Party | null {
   if (!isObject(value) || typeof value.id !== 'string') return null

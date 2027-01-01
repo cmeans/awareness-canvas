@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 Chris Means
+import type { ReactNode } from 'react'
+import type { Part } from '../api.ts'
+import { DataTable } from '../DataTable.tsx'
+import { link } from '../styles.ts'
+import type { Column, View } from '../table.ts'
+import { when } from '../when.ts'
+import { usePanelRows } from './usePanelRows.ts'
+
+type Props<Row> = {
+  name: string
+  load: (from: string | null) => Promise<Part<Row>>
+  id: (row: Row) => string
+  columns: readonly [Column<Row>, ...Column<Row>[]]
+  show?: (column: string, row: Row) => ReactNode
+  details: (row: Row) => ReactNode
+  list?: boolean
+  empty: string
+  every: number
+  view: View
+  onView: (view: View) => void
+  onSignedOut: () => void
+}
+
+/** What's in a panel: rows from the server, and how fresh they are */
+export function PanelTable<Row>({
+  load,
+  every,
+  onSignedOut,
+  ...table
+}: Props<Row>) {
+  const { rows, next, total, at, failed, loading, refresh } = usePanelRows(
+    load,
+    table.id,
+    every,
+    onSignedOut,
+  )
+  if (!rows)
+    return failed ? (
+      <p role="alert">
+        {table.name} couldn’t be loaded. This page keeps trying.
+      </p>
+    ) : (
+      <p aria-busy="true" className="text-quiet">
+        Loading…
+      </p>
+    )
+  return (
+    <>
+      <p className="mb-2 flex flex-wrap items-baseline gap-x-3 text-sm text-quiet">
+        <span>
+          {failed && (
+            <strong className="text-critical">Couldn’t be refreshed. </strong>
+          )}
+          {at && `From ${when(at)}.`}
+        </span>
+        <button
+          type="button"
+          className={`${link} min-h-8`}
+          aria-label={`Refresh ${table.name}`}
+          aria-disabled={loading !== null}
+          onClick={() => {
+            if (!loading) void refresh()
+          }}
+        >
+          Refresh
+        </button>
+      </p>
+      <DataTable
+        {...table}
+        rows={rows}
+        total={total}
+        loadingMore={loading === 'more'}
+        {...(next === null ? {} : { onMore: () => void refresh(true) })}
+      />
+    </>
+  )
+}

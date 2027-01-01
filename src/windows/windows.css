@@ -124,3 +124,11 @@
       flip-block flip-inline;
   }
 }
+
+/* The page with the canvas: as high as the screen, where windows fit. See Canvas.tsx. */
+@media (min-width: 640px) and (min-height: 400px) {
+  .canvas-page {
+    height: 100dvh;
+    overflow: hidden;
+  }
+}
