@@ -92,6 +92,8 @@ export type Action =
 /** Around and between windows that are lined up. Leaves room to grab their edges. */
 const GAP = 12
 const SNAP = 10
+/** In a canvas less wide than this, windows in free spots would hide each other's title bars. */
+const ROOMY = 1000
 /** How high a title bar is */
 const BAR = 44
 export const MIN: Size = { w: 280, h: 160 }
@@ -565,7 +567,7 @@ function changed(desk: Desk, action: Action): Desk {
           { fits: false, rect: all },
           { said: whereabouts(desk, { ...win, rect: all }) },
         )
-      if (desk.opens === 'free') {
+      if (desk.opens === 'free' && canvas.w >= ROOMY) {
         // Low enough to leave room for the title bars of the others
         const bars = BAR * (Object.values(wins).filter(isUp).length - 1)
         const low = size(Math.max(MIN.h, canvas.h - 2 * GAP - bars))

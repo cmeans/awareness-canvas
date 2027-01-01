@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 Chris Means
+import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { waitForServer } from './waiting.ts'
+import { useHold } from './useHold.tsx'
+import { useKeepTrying, waitForServer } from './waiting.ts'
 
 const badGateway = () => new Response('Bad Gateway', { status: 502 })
 const me = () => Response.json({ name: 'Chris' })
@@ -9,6 +11,7 @@ beforeEach(() => vi.useFakeTimers())
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 function start(answer: () => Response | Promise<Response>) {
@@ -80,4 +83,68 @@ test('can be stopped while asking, whatever the answer', async () => {
   controller.abort()
   reply(me())
   expect(await found).toBe('stopped')
+})
+
+/** Answers, but takes this long, and gives up when the page does */
+const slow = (seconds: number) => (_: unknown, init?: RequestInit) =>
+  new Promise<Response>((resolve, reject) => {
+    setTimeout(() => resolve(me()), seconds * 1000)
+    init?.signal?.addEventListener('abort', () => reject(new Error('Too slow')))
+  })
+
+for (const [seconds, found] of [
+  [12, 'there'],
+  // A code would be too old by now. Anything else is sent all the same.
+  [25, 'back'],
+] as const)
+  test(`a server that takes ${seconds} seconds to answer isn’t away`, async () => {
+    // The browser's own timer, which the made-up clock doesn't have
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((after) => {
+      const controller = new AbortController()
+      setTimeout(() => controller.abort(), after)
+      return controller.signal
+    })
+    vi.stubGlobal('fetch', slow(seconds))
+    const onWait = vi.fn<() => void>()
+    const result = waitForServer(new AbortController().signal, onWait)
+    await vi.advanceTimersByTimeAsync(seconds * 1000)
+    expect(await result).toBe(found)
+    expect(onWait).not.toHaveBeenCalled()
+  })
+
+test('“Don’t send it” stays for half a second, for the second click of a double click', async () => {
+  vi.stubGlobal('fetch', async () => badGateway())
+  const { result } = renderHook(() => useHold())
+  let over = false
+  let ready: Promise<unknown> = Promise.resolve()
+  await act(async () => {
+    ready = result.current.ready().finally(() => (over = true))
+    await vi.advanceTimersByTimeAsync(100)
+  })
+  expect(result.current.notice).toBeTruthy()
+  await act(async () => {
+    result.current.stop()
+    await vi.advanceTimersByTimeAsync(450)
+  })
+  expect(over).toBe(false)
+  expect(result.current.notice).toBeTruthy()
+  await act(() => vi.advanceTimersByTimeAsync(100))
+  expect(await ready).toEqual({ text: 'Nothing was sent.' })
+  expect(result.current.notice).toBeFalsy()
+})
+
+test('only one try at a time, also when coming back to the page', async () => {
+  let answer = () => {}
+  const retry = vi.fn<() => Promise<void>>(
+    () => new Promise((resolve) => (answer = resolve)),
+  )
+  renderHook(() => useKeepTrying(true, retry))
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(retry).toHaveBeenCalledTimes(1)
+  document.dispatchEvent(new Event('visibilitychange'))
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(retry).toHaveBeenCalledTimes(1)
+  answer()
+  await vi.advanceTimersByTimeAsync(2000)
+  expect(retry).toHaveBeenCalledTimes(2)
 })

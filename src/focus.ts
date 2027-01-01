@@ -7,3 +7,14 @@
 export const mayTakeFocus = (here: Element | null) =>
   document.activeElement === document.body ||
   here?.contains(document.activeElement) === true
+
+/** Goes to this field, unless the person is typing in one outside of here. */
+export function focusField(
+  field: HTMLElement | null,
+  here: Element | null,
+): void {
+  const now = document.activeElement
+  const typesElsewhere =
+    now?.matches('input, select, textarea') && !here?.contains(now)
+  if (!typesElsewhere) field?.focus()
+}

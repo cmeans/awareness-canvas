@@ -151,6 +151,20 @@ for (const order of ['abcd', 'dcba', 'bdac', 'cadb'])
       expect(Math.min(...barsSeen(placed))).toBeGreaterThanOrEqual(50)
     })
 
+test('stacks them where free spots would hide title bars', () => {
+  for (const w of [640, 800, 900, 999]) {
+    const ids = [...'abcd']
+    const placed = after(
+      empty,
+      { do: 'canvas', size: { w, h: 500 } },
+      { do: 'opens', opens: 'free' },
+      ...ids.map((id, i) => add(id, [480, 480, 560, 700][i])),
+      ...ids.map((id) => fit(id, 500)),
+    )
+    expect(Math.min(...barsSeen(placed)), `${w}`).toBe(100)
+  }
+})
+
 test('one that couldn’t be loaded isn’t in the way', () => {
   const free = after(
     start,

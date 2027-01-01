@@ -240,6 +240,21 @@ test('canceling a key moves it to the earlier ones', async ({ page }) => {
   await expect(card.getByText(/canceled today/)).toBeVisible()
 })
 
+test('what happened to an agent before its new key isn’t said again after', async ({
+  page,
+}) => {
+  await open(page)
+  const card = await manage(page, 'dev-laptop')
+  await unfold(card, 'Cancel key')
+  await press(card, 'Cancel this key')
+  await expect(card.getByText('The key is canceled.')).toBeVisible()
+  await makeKey(page, 'dev-laptop')
+  await expect(heading(page, /^The new key for/)).toBeVisible()
+  await press(page, 'Done')
+  await expect(await manage(page, 'dev-laptop')).toContainText('Keys')
+  await expect(page.getByText('The key is canceled.')).toHaveCount(0)
+})
+
 test('turning an agent off needs no code, and on again needs one', async ({
   page,
 }) => {

@@ -9,6 +9,9 @@ const pause = (tries: number) => Math.min(1000 * 2 ** tries, 15_000)
 
 const giveUpAfter = 2 * 60_000
 
+/** A code that waited longer for the first answer may be too old, and would cost a try. */
+const codeStaysGood = 20_000
+
 /** Whether the server is there, came back, stayed away, or nobody wants to know any more. */
 export type Found = 'there' | 'back' | 'gone' | 'stopped'
 
@@ -17,7 +20,8 @@ export async function waitForServer(
   signal: AbortSignal,
   onWait: () => void,
 ): Promise<Found> {
-  const until = Date.now() + giveUpAfter
+  const from = Date.now()
+  const until = from + giveUpAfter
   const stopped = new Promise<false>((resolve) =>
     signal.addEventListener('abort', () => resolve(false), { once: true }),
   )
@@ -27,7 +31,8 @@ export async function waitForServer(
     const now = Date.now()
     // Also if it answers after all: this device may have been asleep, and the person gone.
     if (now > until) return 'gone'
-    if (there) return tries === 0 ? 'there' : 'back'
+    if (there)
+      return tries === 0 && now - from <= codeStaysGood ? 'there' : 'back'
     if (now + pause(tries) > until) return 'gone'
     onWait()
     await Promise.race([

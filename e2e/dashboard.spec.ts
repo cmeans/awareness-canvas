@@ -842,10 +842,10 @@ test.describe('windows', () => {
     await expect(page.locator('[data-window]')).toHaveCount(0)
     await page.mouse.up()
     await page.setViewportSize({ width: 1280, height: 720 })
-    await press(page, 'Close Alerts')
-    const all = saves(page)
-    await saving(page)
-    expect(all.at(-1)?.layout.wins).toMatchObject({ alerts: { open: false } })
+    // Not closing one: that ends a drag by itself.
+    const saved = saving(page)
+    await press(page, 'Tidy up')
+    await saved
   })
 
   test('in a free spot, they cover each other only where there’s no room', async ({
@@ -889,6 +889,8 @@ test.describe('windows', () => {
       page,
     }) => {
       for (const [width, height] of [
+        [800, 600],
+        [900, 650],
         [1024, 768],
         [1280, 720],
         [1440, 900],
