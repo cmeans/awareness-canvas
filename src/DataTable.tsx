@@ -1,0 +1,280 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 Chris Means
+import { Fragment, type ReactNode, useId } from 'react'
+import { button } from './styles.ts'
+import {
+  choices,
+  type Column,
+  nextSort,
+  shownRows,
+  type View,
+} from './table.ts'
+import { visiblePieces } from './visible.ts'
+
+type Props<Row> = {
+  /** What the rows are, such as "Reminders" */
+  name: string
+  rows: readonly Row[]
+  columns: readonly [Column<Row>, ...Column<Row>[]]
+  id: (row: Row) => string
+  /** Everything about one row, for when it's opened */
+  details: (row: Row) => ReactNode
+  /** How a cell looks, if not as its text */
+  show?: (column: string, row: Row) => ReactNode
+  view: View
+  onView: (view: View) => void
+  /** What to say when there are no rows at all */
+  empty: string
+  /** If the server has more rows than these */
+  onMore?: () => void
+  loadingMore?: boolean
+}
+
+/** Rows to sort, filter, search and open. The same one in the chat and on the canvas. */
+export function DataTable<Row>({
+  name,
+  rows,
+  columns,
+  id,
+  details,
+  show = () => undefined,
+  view,
+  onView,
+  empty,
+  onMore,
+  loadingMore = false,
+}: Props<Row>) {
+  const here = useId()
+  const shown = shownRows(rows, columns, view)
+  const narrowed =
+    view.search.trim() !== '' || Object.keys(view.filters).length > 0
+  const change = (to: Partial<View>) => onView({ ...view, ...to })
+  const filter = (column: string, value: string) => {
+    const { [column]: _, ...others } = view.filters
+    change({ filters: value === '' ? others : { ...others, [column]: value } })
+  }
+  const toggle = (row: string) =>
+    change({
+      open: view.open.includes(row)
+        ? view.open.filter((one) => one !== row)
+        : [...view.open, row],
+    })
+
+  // Filters stay when a refresh leaves no rows, so they can still be taken off.
+  if (rows.length === 0 && !narrowed && !onMore) return <p>{empty}</p>
+
+  return (
+    <div className="@container">
+      <search
+        aria-label={name}
+        className="flex flex-wrap items-end gap-x-4 gap-y-2"
+      >
+        <label className="grow">
+          <span className="text-sm text-quiet">Search</span>
+          <input
+            type="search"
+            autoComplete="off"
+            value={view.search}
+            onChange={(event) => change({ search: event.target.value })}
+            className={`${field} w-full`}
+          />
+        </label>
+        {columns
+          .filter((column) => column.filter)
+          .map((column) => (
+            <label key={column.name} className="min-w-0">
+              <span className="text-sm text-quiet">{column.name}</span>
+              <select
+                value={view.filters[column.name] ?? ''}
+                onChange={(event) => filter(column.name, event.target.value)}
+                className={`${field} block max-w-48`}
+              >
+                <option value="">All</option>
+                {choices(rows, column, view.filters[column.name]).map(
+                  (text) => (
+                    <option key={text} value={text}>
+                      {plain(text)}
+                    </option>
+                  ),
+                )}
+              </select>
+            </label>
+          ))}
+      </search>
+      <p className="mt-2 text-sm text-quiet">
+        <output>
+          {narrowed
+            ? `${shown.length} of ${rows.length} shown`
+            : `${rows.length} shown`}
+        </output>
+        {onMore && '. There are more, which aren’t searched or sorted yet.'}
+      </p>
+      {shown.length === 0 ? (
+        <p className="mt-3">
+          {narrowed ? 'Nothing here matches. ' : empty}
+          {narrowed && (
+            <button
+              type="button"
+              className="cursor-pointer text-accent underline underline-offset-2"
+              onClick={() => change({ search: '', filters: {} })}
+            >
+              Show everything
+            </button>
+          )}
+        </p>
+      ) : (
+        <table
+          aria-label={name}
+          className="mt-2 w-full border-separate border-spacing-0 text-left"
+        >
+          <thead className="text-sm text-quiet">
+            <tr>
+              {columns.map((column) => {
+                const sorted =
+                  view.sort?.column === column.name ? view.sort : null
+                return (
+                  <th
+                    key={column.name}
+                    scope="col"
+                    aria-sort={
+                      sorted
+                        ? sorted.descending
+                          ? 'descending'
+                          : 'ascending'
+                        : undefined
+                    }
+                    className={`py-1 pr-3 font-normal ${column.minor ? minor : ''}`}
+                  >
+                    <button
+                      type="button"
+                      className="min-h-8 cursor-pointer text-left hover:text-text"
+                      onClick={() =>
+                        change({ sort: nextSort(view.sort, column.name) })
+                      }
+                    >
+                      {column.name}
+                      <span
+                        aria-hidden="true"
+                        className="inline-block w-4 pl-1"
+                      >
+                        {sorted ? (sorted.descending ? '↓' : '↑') : ''}
+                      </span>
+                    </button>
+                  </th>
+                )
+              })}
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((row) => {
+              const key = id(row)
+              const open = view.open.includes(key)
+              const inside = `${here}-${key}`
+              return (
+                <Fragment key={key}>
+                  {/* A click anywhere in the row is a shortcut: its button does the same. */}
+                  {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions */}
+                  <tr
+                    className="cursor-pointer hover:bg-page"
+                    onClick={(event) => {
+                      const on = event.target as Element
+                      if (on.closest('button, a, input, select')) return
+                      // They're selecting text.
+                      if (getSelection()?.isCollapsed === false) return
+                      toggle(key)
+                    }}
+                  >
+                    {columns.map((column, index) => {
+                      const text = show(column.name, row) ?? (
+                        <Plain text={column.text(row)} />
+                      )
+                      const look = `border-t border-line py-2 pr-3 align-top wrap-anywhere ${column.minor ? minor : ''}`
+                      return index === 0 ? (
+                        <th
+                          key={column.name}
+                          scope="row"
+                          className={`${look} font-normal`}
+                        >
+                          <button
+                            type="button"
+                            aria-expanded={open}
+                            aria-controls={open ? inside : undefined}
+                            className="cursor-pointer text-left font-semibold"
+                            onClick={() => toggle(key)}
+                          >
+                            <span
+                              aria-hidden="true"
+                              className="inline-block w-5 text-quiet"
+                            >
+                              {open ? '▾' : '▸'}
+                            </span>
+                            {text}
+                          </button>
+                        </th>
+                      ) : (
+                        <td key={column.name} className={look}>
+                          {text}
+                        </td>
+                      )
+                    })}
+                  </tr>
+                  {open && (
+                    <tr id={inside}>
+                      <td colSpan={columns.length} className="pr-3 pb-3 pl-5">
+                        {columns.some((column) => column.minor) && (
+                          <dl className="mb-2 @lg:hidden">
+                            {columns
+                              .filter((column) => column.minor)
+                              .map((column) => (
+                                <div key={column.name}>
+                                  <dt className="inline text-quiet">
+                                    {column.name}:{' '}
+                                  </dt>
+                                  <dd className="inline wrap-anywhere">
+                                    {show(column.name, row) ?? (
+                                      <Plain text={column.text(row)} />
+                                    )}
+                                  </dd>
+                                </div>
+                              ))}
+                          </dl>
+                        )}
+                        {details(row)}
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              )
+            })}
+          </tbody>
+        </table>
+      )}
+      {onMore && (
+        <button
+          type="button"
+          aria-disabled={loadingMore}
+          className={`${button} mt-3`}
+          onClick={() => {
+            if (!loadingMore) onMore()
+          }}
+        >
+          {loadingMore ? 'Loading…' : 'Load more'}
+        </button>
+      )}
+    </div>
+  )
+}
+
+const field =
+  'min-h-11 rounded-xl border border-quiet bg-surface px-3 text-text'
+// By the room the table has, not the screen: it may be in a small window.
+const minor = 'hidden @lg:table-cell'
+
+const plain = (text: string) =>
+  visiblePieces(text)
+    .map((piece) => piece.text)
+    .join('')
+
+/** Text someone else wrote: as it is, with nothing hidden */
+function Plain({ text }: { text: string }) {
+  return <bdi>{plain(text)}</bdi>
+}
