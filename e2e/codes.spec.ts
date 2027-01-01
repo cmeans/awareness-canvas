@@ -215,9 +215,11 @@ test('one answer at a time, and a code is cleared after each try', async ({
 }) => {
   await start(page)
   let sent = 0
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
   await page.route('**/site/codes/confirm', async (route) => {
     sent++
-    await new Promise((resolve) => setTimeout(resolve, 400))
+    await held
     await route.continue()
   })
   const box = page.getByLabel('Code the app shows')
@@ -230,6 +232,7 @@ test('one answer at a time, and a code is cleared after each try', async ({
     form.requestSubmit()
   })
   await button(page, 'Not now').click({ force: true })
+  release()
   await expect(page.getByRole('alert')).toContainText('4 tries left')
   await expect(box).toBeFocused()
   expect(sent).toBe(1)
@@ -347,7 +350,7 @@ test('a lost answer while setting up: checking tells', async ({ page }) => {
   await start(page, 'no-codes-lost')
   await finish(page)
   await button(page, 'Check now').click()
-  await expect(heading(page, 'Your codes')).toBeVisible()
+  await expect(heading(page, 'Your codes')).toBeFocused()
 })
 
 test('a lost answer while moving says how to find out', async ({ page }) => {

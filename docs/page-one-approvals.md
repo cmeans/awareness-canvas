@@ -45,7 +45,7 @@ This page is the first piece of awareness-canvas.
   Earlier: 2 approved, 1 declined ▸
 ```
 
-With nothing waiting it says "Nothing needs your approval", and that you're all caught up.
+With nothing waiting it says "Nothing needs your approval", and that you're all caught up. If more wait than it had loaded, it says so instead, with a button that shows them. When the server doesn't answer, as in a restart, the page keeps trying, and holds an answer without a code for about two minutes. It asks for a new code instead of holding one.
 
 A destructive request says so at the top, in words as well as color: **"Destructive: this can't be undone."** That covers anything that removes data for good, now or later, so turning on automatic removal counts. Other requests carry no label. They say what they allow and how to take it back.
 

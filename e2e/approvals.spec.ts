@@ -766,7 +766,7 @@ test('answering all on the page doesn’t hide that more are waiting', async ({
   await expect(page.getByText('all caught up')).toHaveCount(0)
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
   await page.unroute(list)
-  await page.getByRole('link', { name: 'Show them' }).click()
+  await button(page, 'Show them').click()
   await expect(heading(page, 'Nothing needs your approval')).toBeVisible()
   await expect(page.getByText('all caught up')).toBeVisible()
 })

@@ -30,7 +30,12 @@ export function Earlier({ onSignedOut }: { onSignedOut: () => void }) {
     if (status === 'loading' && before.length > 0) return
     const mine = ++newest.current
     // By itself, it says nothing until it works.
-    if (!byItself) setStatus('loading')
+    if (!byItself) {
+      // The button goes away while the first ones load.
+      if (before.length === 0 && document.activeElement === more.current)
+        summary.current?.focus()
+      setStatus('loading')
+    }
     try {
       const next = await getRequests('answered', pageSize, before.length)
       if (mine !== newest.current) return

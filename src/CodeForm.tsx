@@ -185,9 +185,10 @@ export function CodeForm({
       <p
         id={`${id}-problem`}
         role="alert"
+        tabIndex={-1}
         className="font-medium text-critical not-empty:mt-2"
       >
-        {problem?.text}
+        {problem?.text === notYourTurn && !busy ? '' : problem?.text}
       </p>
       {hold.notice}
       <button

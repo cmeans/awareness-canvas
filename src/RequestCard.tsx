@@ -14,6 +14,7 @@ import { mayTakeFocus } from './focus.ts'
 import { outcome } from './outcome.ts'
 import { button, card, link, mainButton } from './styles.ts'
 import { useHold } from './useHold.tsx'
+import { useKeepTrying } from './waiting.ts'
 import { when } from './when.ts'
 import { Who } from './Who.tsx'
 import { isEmptyCode, usedCode, wrongCode } from './wrongCode.ts'
@@ -25,8 +26,8 @@ type Props = {
   me: Me
   onChange: (request: ApprovalRequest) => void
   onMe: (changes: Partial<Me>) => void
-  onSignedOut: () => void
-  onCheck: () => void
+  /** Whether an answer was refused because of it */
+  onSignedOut: (answering: boolean) => void
 }
 
 /** A request, and the answer to it. */
@@ -36,7 +37,6 @@ export function RequestCard({
   onChange,
   onMe,
   onSignedOut,
-  onCheck,
 }: Props) {
   const ids = useId()
   const [code, setCode] = useState('')
@@ -47,6 +47,7 @@ export function RequestCard({
   const [problem, setProblem] = useState<Problem | null>(null)
   // No clear answer came, so nobody here knows whether it happened.
   const [unsure, setUnsure] = useState(false)
+  const [check, setCheck] = useState<'none' | 'asking' | 'failed'>('none')
   const [takeFocus, setTakeFocus] = useState(false)
   const [news, setNews] = useState('')
   const section = useRef<HTMLElement>(null)
@@ -129,7 +130,7 @@ export function RequestCard({
     }
     switch (error.code) {
       case 'signed_out':
-        onSignedOut()
+        onSignedOut(true)
         return
       case 'codes_not_set_up':
         onMe({ codesSetUp: false })
@@ -170,6 +171,28 @@ export function RequestCard({
         setProblem({ text: error.message })
     }
   }
+
+  /** Sees what became of it. Only this one, as another may be held. */
+  async function look() {
+    try {
+      const now = await getRequest(request.id)
+      setCheck('none')
+      if (now.state !== 'waiting') {
+        show(now)
+        return
+      }
+      setUnsure(false)
+      setProblem({ text: 'It’s still waiting, so you can answer it again.' })
+      focusHeading()
+    } catch (error) {
+      if (error instanceof Refused && error.code === 'signed_out')
+        onSignedOut(false)
+      else if (error instanceof Refused && error.code === 'not_found')
+        show({ ...request, state: 'gone' })
+      else setCheck('failed')
+    }
+  }
+  useKeepTrying(check === 'failed', look)
 
   function submit() {
     if (sending.current) return
@@ -246,8 +269,23 @@ export function RequestCard({
           <p>
             This may or may not have gone through. Check before you try again.
           </p>
-          <button type="button" className={`${button} mt-3`} onClick={onCheck}>
-            Check now
+          {check === 'failed' && (
+            <p className="mt-2">
+              Awareness isn’t answering. It may be restarting. This page keeps
+              trying.
+            </p>
+          )}
+          <button
+            type="button"
+            className={`${button} mt-3`}
+            aria-disabled={check === 'asking'}
+            onClick={() => {
+              if (check === 'asking') return
+              setCheck('asking')
+              void look()
+            }}
+          >
+            {check === 'asking' ? 'One moment…' : 'Check now'}
           </button>
         </div>
       )}
@@ -294,6 +332,7 @@ export function RequestCard({
           <p
             id={`${ids}-problem`}
             role="alert"
+            tabIndex={-1}
             className="font-medium text-critical not-empty:mt-2"
           >
             {problem?.text}

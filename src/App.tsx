@@ -25,8 +25,8 @@ import { maybeNotYou } from './wrongCode.ts'
 
 type Page =
   | { at: 'loading' | 'signed-out' | 'failed' }
-  // While the page was open. An answer may have been refused because of it.
-  | { at: 'signed-out-later'; answering: boolean }
+  // While the page was open. An answer or a change may have been refused because of it.
+  | { at: 'signed-out-later'; lost: 'answer' | 'change' | null }
   | {
       at: 'ready'
       me: Me
@@ -211,9 +211,11 @@ export function App() {
           <p className="mt-2">
             {page.at === 'signed-out'
               ? 'Some things your AI agents can’t do without a yes from you. Sign in to go on.'
-              : page.at === 'signed-out-later' && page.answering
+              : page.at === 'signed-out-later' && page.lost === 'answer'
                 ? 'Your last answer didn’t go through. Sign in again to give it.'
-                : 'Sign in again to go on.'}
+                : page.at === 'signed-out-later' && page.lost === 'change'
+                  ? 'Your last change wasn’t made. Sign in again to make it.'
+                  : 'Sign in again to go on.'}
           </p>
           <a
             className={`${mainButton()} mt-4 inline-block`}
@@ -227,15 +229,15 @@ export function App() {
   }
 
   const { me, requests, hasMore, missing } = page
-  const signedOut = (answering: boolean) =>
-    setPage({ at: 'signed-out-later', answering })
+  const signedOut = (lost: 'answer' | 'change' | null) =>
+    setPage({ at: 'signed-out-later', lost })
   if (codes) {
     return (
       <Frame me={me}>
         <Codes
           me={me}
           onMe={changeMe}
-          onSignedOut={() => signedOut(false)}
+          onSignedOut={() => signedOut('change')}
           onCheck={() => check('/?codes')}
         />
       </Frame>
@@ -244,7 +246,11 @@ export function App() {
   if (agents) {
     return (
       <Frame me={me}>
-        <Agents me={me} onMe={changeMe} onSignedOut={() => signedOut(false)} />
+        <Agents
+          me={me}
+          onMe={changeMe}
+          onSignedOut={(changing) => signedOut(changing ? 'change' : null)}
+        />
       </Frame>
     )
   }
@@ -267,9 +273,13 @@ export function App() {
       )}
       {waiting === 0 && hasMore && (
         <p className="mt-4">
-          <a href="/" className={`${mainButton()} inline-block`}>
+          <button
+            type="button"
+            className={mainButton()}
+            onClick={() => check('/')}
+          >
             Show them
-          </a>
+          </button>
         </p>
       )}
       {waiting === 0 && !hasMore && !missing && !missed && (
@@ -297,12 +307,11 @@ export function App() {
             me={me}
             onChange={changeRequest}
             onMe={changeMe}
-            onSignedOut={() => signedOut(true)}
-            onCheck={() => check(`/?request=${request.id}`)}
+            onSignedOut={(answering) => signedOut(answering ? 'answer' : null)}
           />
         ))}
       </div>
-      <Earlier onSignedOut={() => signedOut(false)} />
+      <Earlier onSignedOut={() => signedOut(null)} />
       <footer className="mt-10 border-t border-line pt-6 text-sm text-quiet">
         <h2 className="text-base font-semibold text-text">Staying safe</h2>
         <ul className="mt-2 list-disc space-y-1 pl-5">

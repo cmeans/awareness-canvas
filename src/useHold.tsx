@@ -17,7 +17,7 @@ export type Hold = {
   /** Whether what's being sent is this form's. The forms on a page can share one turn. */
   isMine: () => boolean
   setMine: (mine: boolean) => void
-  /** Goes right above the button */
+  /** Goes right below the text about problems, which can take the focus */
   notice: ReactNode
 }
 
@@ -37,14 +37,21 @@ export function useHold(): Hold {
 
   return {
     async ready(withCode = false) {
-      const pressed = document.activeElement
       controller.current = new AbortController()
       const found = await waitForServer(controller.current.signal, () =>
         setHeld({ withCode }),
       )
-      // The notice goes away, and the focus must not go with it.
-      if (button.current !== null && button.current === document.activeElement)
-        focusAfter(button.current, pressed)
+      // So that the second click of a double click doesn't land on what moves up here.
+      if (found === 'stopped')
+        await new Promise((resolve) => setTimeout(resolve, 500))
+      // The notice goes away, and the focus must not go with it. It goes to the text above,
+      // not to a button: a key held down would press that, and send the change after all.
+      const above = button.current?.parentElement?.previousElementSibling
+      if (
+        above instanceof HTMLElement &&
+        button.current === document.activeElement
+      )
+        above.focus()
       setHeld(null)
       if (found === 'stopped') return { text: 'Nothing was sent.' }
       if (found === 'gone')
@@ -66,15 +73,4 @@ export function useHold(): Hold {
       <Held withCode={held.withCode} button={button} onStop={stop} />
     ),
   }
-}
-
-function focusAfter(stop: HTMLElement, pressed: Element | null) {
-  if (pressed instanceof HTMLElement && pressed !== document.body) {
-    pressed.focus()
-    return
-  }
-  // Safari doesn't focus a button that's clicked, so take the one below the notice.
-  const below = stop.parentElement?.nextElementSibling
-  const next = below?.matches('button') ? below : below?.querySelector('button')
-  if (next instanceof HTMLElement) next.focus()
 }

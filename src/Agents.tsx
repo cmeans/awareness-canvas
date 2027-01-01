@@ -42,7 +42,8 @@ const kinds: Record<string, string> = {
 type Props = {
   me: Me
   onMe: (changes: Partial<Me>) => void
-  onSignedOut: () => void
+  /** Whether a change was refused because of it */
+  onSignedOut: (changing: boolean) => void
 }
 
 /** What every form here needs. One answer at a time for the whole page. */
@@ -88,7 +89,8 @@ export function Agents({ me, onMe, onSignedOut }: Props) {
         return true
       }
     } catch (error) {
-      if (error instanceof Refused && error.code === 'signed_out') onSignedOut()
+      if (error instanceof Refused && error.code === 'signed_out')
+        onSignedOut(false)
       else setList((now) => (typeof now === 'string' ? 'failed' : now))
       return false
     }
@@ -195,7 +197,12 @@ export function Agents({ me, onMe, onSignedOut }: Props) {
     )
   }
 
-  const shared = { sendingRef, busy, onBusy: setBusy, onSignedOut }
+  const shared = {
+    sendingRef,
+    busy,
+    onBusy: setBusy,
+    onSignedOut: () => onSignedOut(true),
+  }
   const changeAgents = (to: (agents: Agent[]) => Agent[]) => {
     changes.current += 1
     setList((now) =>
@@ -665,8 +672,12 @@ function Action({
   const hold = useHold()
   return (
     <>
-      <p role="alert" className="font-medium text-critical not-empty:mt-2">
-        {problem}
+      <p
+        role="alert"
+        tabIndex={-1}
+        className="font-medium text-critical not-empty:mt-2"
+      >
+        {problem === notYourTurn && !shared.busy ? '' : problem}
       </p>
       {hold.notice}
       <button
@@ -735,7 +746,8 @@ function AddAgent({
             },
             async () => {
               const agent = await addAgent(typed, kind)
-              setName('')
+              // Unless the next one was typed already
+              setName((now) => (now.trim() === typed ? '' : now))
               onAdded(agent, mayTakeFocus(form.current))
             },
             async () =>
@@ -788,9 +800,10 @@ function AddAgent({
         <p
           id={`${id}-problem`}
           role="alert"
+          tabIndex={-1}
           className="font-medium text-critical not-empty:mt-2"
         >
-          {problem}
+          {problem === notYourTurn && !shared.busy ? '' : problem}
         </p>
         {hold.notice}
         <button
