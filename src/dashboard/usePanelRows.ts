@@ -95,7 +95,8 @@ export function usePanelRows<Row extends { id: string }>(
     // A reply that comes after this panel is gone is for nobody.
     return () => void (newest.current += 1)
   }, [ask])
-  useKeepTrying(now.failed, refresh)
+  const { failed } = now
+  useKeepTrying(failed, refresh)
   useEffect(() => {
     if (every === 0) return
     const turn = () => {
@@ -104,16 +105,16 @@ export function usePanelRows<Row extends { id: string }>(
         void refresh()
     }
     const timer = setInterval(turn, every * 1000)
-    // After a while away, at once
+    // After a while away, at once. What failed is asked for again anyway.
     const back = () => {
-      if (Date.now() - asked.current >= every * 1000) turn()
+      if (!failed && Date.now() - asked.current >= every * 1000) turn()
     }
     document.addEventListener('visibilitychange', back)
     return () => {
       clearInterval(timer)
       document.removeEventListener('visibilitychange', back)
     }
-  }, [every, refresh])
+  }, [every, failed, refresh])
 
   return { ...now, refresh }
 }

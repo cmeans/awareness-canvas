@@ -115,11 +115,65 @@ test('after a reset, several that wait for a place aren’t in each other’s wa
   expect(overlaps(after(four, late, ...sizes.toReversed()))).toBe(0)
   const again = after(four, ...sizes, { do: 'reset' }, ...sizes)
   expect(overlaps(again)).toBe(0)
-  // Too low for all: every title bar can still be seen.
-  const high = after(four, ...ids.map((id) => fit(id, 500)))
-  const bars = ids.map((id) => at(high, id))
-  expect(new Set(bars.map(({ x, y }) => `${x} ${y}`)).size).toBe(4)
 })
+
+/** How much of each title bar isn't under a window above it, in percent */
+const barsSeen = (desk: Desk) =>
+  desk.order.map((id, i) => {
+    const bar = at(desk, id)
+    const above = desk.order.slice(i + 1).map((other) => at(desk, other))
+    let seen = 0
+    for (let n = 0; n < 100; n += 1) {
+      const x = bar.x + (bar.w * (n + 0.5)) / 100
+      const y = bar.y + 22
+      if (
+        !above.some((o) => x > o.x && x < o.x + o.w && y > o.y && y < o.y + o.h)
+      )
+        seen += 1
+    }
+    return seen
+  })
+
+for (const order of ['abcd', 'dcba', 'bdac', 'cadb'])
+  for (const heights of [
+    [500, 500, 500, 500],
+    [200, 400, 300, 500],
+    [5000, 5000, 5000, 5000],
+  ])
+    test(`no room for all: title bars can be seen, ${order} ${heights.join()}`, () => {
+      const placed = after(
+        empty,
+        { do: 'canvas', size: { w: 1280, h: 650 } },
+        { do: 'opens', opens: 'free' },
+        ...[...'abcd'].map((id) => add(id, 480)),
+        ...[...order].map((id) => fit(id, heights['abcd'.indexOf(id)])),
+      )
+      expect(Math.min(...barsSeen(placed))).toBeGreaterThanOrEqual(50)
+    })
+
+test('one that couldn’t be loaded isn’t in the way', () => {
+  const free = after(
+    start,
+    { do: 'opens', opens: 'free' },
+    add('a'),
+    { do: 'fit', id: 'a', h: null },
+    add('b'),
+    fit('b'),
+  )
+  expect(at(free, 'b')).toMatchObject({ x: 12, y: 12 })
+})
+
+for (const end of [
+  { do: 'close', id: 'a' },
+  { do: 'minimize', id: 'a' },
+  { do: 'gone' },
+] as const)
+  test(`a drag is over when its window goes away: ${end.do}`, () => {
+    const held = change(one, drag(one, -30, 0, { pointer: 2 }))
+    expect(held.dragging).toBe(true)
+    expect(held.offer).not.toBeNull()
+    expect(change(held, end)).toMatchObject({ dragging: false, offer: null })
+  })
 
 test('a drag ends when there’s no room for windows any more, and counts', () => {
   const held = change(one, drag(one, 30, 0, { pointer: 200 }))

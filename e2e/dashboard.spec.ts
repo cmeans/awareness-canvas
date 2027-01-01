@@ -275,6 +275,22 @@ test('asks for nothing while nobody can see it', async ({ page }) => {
   expect(asked).toEqual([])
 })
 
+test('asks once for what failed, after a long time away', async ({ page }) => {
+  await page.clock.install()
+  await open(page, 'dashboard-alerts-fail')
+  await expect(panel(page, 'Alerts').getByRole('alert')).toBeVisible()
+  await inView(page, false)
+  await page.clock.setSystemTime(Date.now() + 8 * 3_600_000)
+  let asked = 0
+  page.on('request', (request) => {
+    if (request.url().includes('/site/alerts')) asked += 1
+  })
+  await inView(page, true)
+  await expect.poll(() => asked).toBe(1)
+  await expect(panel(page, 'Reminders')).toContainText('From')
+  expect(asked).toBe(1)
+})
+
 test('asks at once after a long time away', async ({ page }) => {
   await page.clock.install()
   await open(page)
@@ -865,5 +881,58 @@ test.describe('windows', () => {
         path: test.info().outputPath(`free-${width}.png`),
       })
     }
+  })
+
+  for (const scenario of ['one', 'dashboard-many'])
+    test(`in free spots, every title bar can be seen: ${scenario}`, async ({
+      page,
+    }) => {
+      for (const [width, height] of [
+        [1024, 768],
+        [1280, 720],
+        [1440, 900],
+        [1920, 1080],
+      ] as const) {
+        await page.setViewportSize({ width, height })
+        await open(page, scenario)
+        await page.getByText('In a free spot').click()
+        await press(page, 'Reset')
+        const least = () =>
+          page.locator('[data-window]').evaluateAll((windows) =>
+            Math.min(
+              ...windows.map((one) => {
+                const { left, top, width: wide } = one.getBoundingClientRect()
+                const points = Array.from(
+                  { length: 50 },
+                  (_, n) => left + (wide * (n + 0.5)) / 50,
+                )
+                return (
+                  points.filter((x) =>
+                    one.contains(document.elementFromPoint(x, top + 22)),
+                  ).length * 2
+                )
+              }),
+            ),
+          )
+        await expect
+          .poll(least, { message: `${width}×${height}` })
+          .toBeGreaterThanOrEqual(50)
+      }
+    })
+
+  test('minimizing a window in the middle of its drag doesn’t stop saving', async ({
+    page,
+  }) => {
+    await open(page)
+    const was = await box(page, 'activity')
+    await page.mouse.move(was.x + 150, was.y + 20)
+    await page.mouse.down()
+    await page.mouse.move(was.x + 250, was.y + 20, { steps: 4 })
+    await press(page, 'Minimize Agent activity')
+    await page.keyboard.press('Escape')
+    await page.mouse.up()
+    const saved = saving(page)
+    await press(page, 'Tidy up')
+    await saved
   })
 })

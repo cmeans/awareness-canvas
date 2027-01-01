@@ -239,7 +239,7 @@ const shared = (a: Rect, b: Rect) =>
 
 /** The first place in view, from the top left, where it covers nothing, or else the least */
 function freeSpot(
-  { canvas: c, at, scrolls, wins }: Desk,
+  { canvas: c, at, scrolls, wins, order }: Desk,
   id: PanelId,
   { w, h }: Size,
 ): Point {
@@ -248,7 +248,12 @@ function freeSpot(
     const waits = win.fits === 'new' || win.fits === 'late'
     if (one === id || !isUp(win) || waits) return []
     const r = shown(win, c, scrolls)
-    return [win.place === 'free' ? r : { ...r, x: r.x + at.x, y: r.y + at.y }]
+    const above = order.indexOf(one) > order.indexOf(id)
+    return [
+      win.place === 'free'
+        ? { ...r, above }
+        : { ...r, above, x: r.x + at.x, y: r.y + at.y },
+    ]
   })
   const low = (a: number, b: number) => a - b
   const inView = (start: number, size: number, room: number, next: number[]) =>
@@ -273,7 +278,7 @@ function freeSpot(
     at.y,
     h,
     c.h,
-    others.flatMap((o) => [o.y + o.h + GAP, o.y + BAR]),
+    others.flatMap((o) => [o.y + o.h + GAP, o.y + BAR, o.y - BAR]),
   )
   let best = { x: at.x + GAP, y: at.y + GAP }
   let least = Infinity
@@ -282,7 +287,13 @@ function freeSpot(
       const here = { x, y, w, h }
       // A title bar that can't be seen is worse: that's how to get at a window.
       const covers = others.reduce(
-        (sum, o) => sum + shared(here, o) + 20 * shared(here, { ...o, h: BAR }),
+        (sum, o) =>
+          sum +
+          shared(here, o) +
+          20 *
+            (o.above
+              ? shared({ ...here, h: BAR }, o)
+              : shared(here, { ...o, h: BAR })),
         0,
       )
       if (covers < least) {
@@ -383,7 +394,7 @@ function changed(desk: Desk, action: Action): Desk {
       return {
         ...desk,
         opens: action.opens,
-        said: `After “Reset”, windows are ${action.opens === 'free' ? 'each in a free spot' : 'stacked'}.`,
+        said: `After “Reset”, windows are ${action.opens === 'free' ? 'in free spots where there’s room' : 'stacked'}.`,
       }
     case 'gone':
       return desk.dragging ? { ...desk, dragging: false, offer: null } : desk
@@ -415,6 +426,8 @@ function changed(desk: Desk, action: Action): Desk {
       return set(id, closing ? { open: false } : { minimized: true }, {
         // The next one is in front now.
         order: [id, ...order.filter((o) => o !== id)],
+        dragging: false,
+        offer: null,
         said: `${wins[id]?.title} ${closing ? 'closed' : 'minimized'}.`,
       })
     }
@@ -552,11 +565,15 @@ function changed(desk: Desk, action: Action): Desk {
           { fits: false, rect: all },
           { said: whereabouts(desk, { ...win, rect: all }) },
         )
-      if (desk.opens === 'free')
+      if (desk.opens === 'free') {
+        // Low enough to leave room for the title bars of the others
+        const bars = BAR * (Object.values(wins).filter(isUp).length - 1)
+        const low = size(Math.max(MIN.h, canvas.h - 2 * GAP - bars))
         return set(action.id, {
           fits: false,
-          rect: { ...all, ...freeSpot(desk, action.id, all) },
+          rect: { ...low, ...freeSpot(desk, action.id, low) },
         })
+      }
       // Not past the bottom: moved up to fit, it would cover the title bars of the others.
       const below = Math.max(MIN.h, canvas.h - GAP - win.rect.y)
       return set(action.id, { fits: false, rect: size(below) })
@@ -580,6 +597,9 @@ function changed(desk: Desk, action: Action): Desk {
         wins: next,
         order: [...known, ...others],
         at: { x: 0, y: 0 },
+        // The window on its way may be closed now. One that isn't says so with its next move.
+        dragging: false,
+        offer: null,
       }
     }
   }
