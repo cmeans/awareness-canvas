@@ -17,7 +17,7 @@ export function Dashboard({
   /** Must stay the same function */
   onSignedOut: () => void
 }) {
-  const { state, saved, change, choose, save } = useLayout(onSignedOut)
+  const { state, saved, fresh, change, choose, save } = useLayout(onSignedOut)
   // Kept here, so that a search is still there after minimizing.
   const [views, setViews] = useState<Partial<Record<string, View>>>({})
   const all = useMemo(
@@ -111,7 +111,7 @@ export function Dashboard({
         {state === 'loading' ? (
           <output className="block p-4">Loading…</output>
         ) : (
-          <Canvas panels={all} saved={saved} onLayout={change} />
+          <Canvas key={fresh} panels={all} saved={saved} onLayout={change} />
         )}
       </main>
     </div>

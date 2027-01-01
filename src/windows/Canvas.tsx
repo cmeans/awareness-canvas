@@ -143,6 +143,7 @@ function Windows({
     observer.observe(on)
     return () => observer.disconnect()
   }, [act])
+  useLayoutEffect(() => () => act({ do: 'gone' }), [act])
   useLayoutEffect(() => {
     // Where they go depends on the size of the canvas.
     if (!measured) return
@@ -189,6 +190,7 @@ function Windows({
         <div className="ml-auto flex flex-wrap items-center gap-1">
           <Choice
             name="New windows"
+            hint="For new windows, and for all of them after “Reset”. A closed one opens where it was."
             now={desk.opens}
             choices={{ stacked: 'Stacked', free: 'In a free spot' }}
             onChoice={(opens) => act({ do: 'opens', opens })}
@@ -279,17 +281,19 @@ function Windows({
 
 function Choice<Value extends string>({
   name,
+  hint,
   now,
   choices,
   onChoice,
 }: {
   name: string
+  hint?: string
   now: Value
   choices: Record<Value, string>
   onChoice: (value: Value) => void
 }) {
   return (
-    <fieldset className="mr-2 flex items-center gap-1">
+    <fieldset title={hint} className="mr-2 flex items-center gap-1">
       <legend className="float-left mr-1 text-quiet">{name}</legend>
       {(Object.keys(choices) as Value[]).map((value) => (
         <label key={value} className="window-choice">

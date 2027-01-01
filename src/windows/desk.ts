@@ -28,7 +28,8 @@ export type Desk = {
   canvas: Size
   /** Windows can go past its right and bottom, and it scrolls. Or else they stay inside. */
   scrolls: boolean
-  /** Where a new window goes: a step further than the last one, or a free spot if there is one */
+  /** Where a new window goes: a step further than the last one, or a free spot, or if there's none, where it covers the
+   * least */
   opens: 'stacked' | 'free'
   /** How far it's scrolled */
   at: Point
@@ -78,6 +79,8 @@ export type Action =
     }
   | { do: 'drop' | 'cancel'; id: PanelId; was: Win }
   | { do: 'tidy' | 'reset' }
+  /** There's no room for windows any more, perhaps in the middle of a drag. */
+  | { do: 'gone' }
   | { do: 'add'; id: PanelId; title: string; every: number; wide: number }
   | { do: 'refit'; id: PanelId }
   /** Says where it is now, after moving it by keyboard */
@@ -89,6 +92,8 @@ export type Action =
 /** Around and between windows that are lined up. Leaves room to grab their edges. */
 const GAP = 12
 const SNAP = 10
+/** How high a title bar is */
+const BAR = 44
 export const MIN: Size = { w: 280, h: 160 }
 /** A window with little in it can be lower than the person can make one. */
 export const LOW = 100
@@ -228,38 +233,64 @@ function spot(n: number, wide: number, c: Size): Rect {
   }
 }
 
-/** The first place in view, from the top left, where it covers nothing */
+const shared = (a: Rect, b: Rect) =>
+  Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) *
+  Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y))
+
+/** The first place in view, from the top left, where it covers nothing, or else the least */
 function freeSpot(
   { canvas: c, at, scrolls, wins }: Desk,
   id: PanelId,
   { w, h }: Size,
-): Point | null {
+): Point {
   const others = Object.entries(wins).flatMap(([one, win]) => {
-    if (one === id || !isUp(win)) return []
+    // One that waits for its own place is in nobody's way.
+    const waits = win.fits === 'new' || win.fits === 'late'
+    if (one === id || !isUp(win) || waits) return []
     const r = shown(win, c, scrolls)
     return [win.place === 'free' ? r : { ...r, x: r.x + at.x, y: r.y + at.y }]
   })
   const low = (a: number, b: number) => a - b
-  const xs = [at.x + GAP, ...others.map((o) => o.x + o.w + GAP)].toSorted(low)
-  const ys = [at.y + GAP, ...others.map((o) => o.y + o.h + GAP)].toSorted(low)
+  const inView = (start: number, size: number, room: number, next: number[]) =>
+    [
+      ...new Set(
+        [start + GAP, start + room - GAP - size, ...next].map((line) =>
+          between(
+            start + GAP,
+            line,
+            Math.max(start + GAP, start + room - GAP - size),
+          ),
+        ),
+      ),
+    ].toSorted(low)
+  const xs = inView(
+    at.x,
+    w,
+    c.w,
+    others.map((o) => o.x + o.w + GAP),
+  )
+  const ys = inView(
+    at.y,
+    h,
+    c.h,
+    others.flatMap((o) => [o.y + o.h + GAP, o.y + BAR]),
+  )
+  let best = { x: at.x + GAP, y: at.y + GAP }
+  let least = Infinity
   for (const y of ys)
     for (const x of xs) {
-      if (
-        x < at.x + GAP ||
-        y < at.y + GAP ||
-        x + w > at.x + c.w - GAP ||
-        y + h > at.y + c.h - GAP
+      const here = { x, y, w, h }
+      // A title bar that can't be seen is worse: that's how to get at a window.
+      const covers = others.reduce(
+        (sum, o) => sum + shared(here, o) + 20 * shared(here, { ...o, h: BAR }),
+        0,
       )
-        continue
-      if (
-        others.every(
-          (o) =>
-            x >= o.x + o.w || o.x >= x + w || y >= o.y + o.h || o.y >= y + h,
-        )
-      )
-        return { x, y }
+      if (covers < least) {
+        least = covers
+        best = { x, y }
+      }
     }
-  return null
+  return best
 }
 
 function tiles(count: number, c: Size): Rect[] {
@@ -349,7 +380,13 @@ function changed(desk: Desk, action: Action): Desk {
       return { ...next, at: { x, y } }
     }
     case 'opens':
-      return { ...desk, opens: action.opens }
+      return {
+        ...desk,
+        opens: action.opens,
+        said: `After “Reset”, windows are ${action.opens === 'free' ? 'each in a free spot' : 'stacked'}.`,
+      }
+    case 'gone':
+      return desk.dragging ? { ...desk, dragging: false, offer: null } : desk
     case 'scrolled':
       return { ...desk, at: action.at }
     case 'scrolls':
@@ -515,11 +552,14 @@ function changed(desk: Desk, action: Action): Desk {
           { fits: false, rect: all },
           { said: whereabouts(desk, { ...win, rect: all }) },
         )
-      const free = desk.opens === 'free' && freeSpot(desk, action.id, all)
+      if (desk.opens === 'free')
+        return set(action.id, {
+          fits: false,
+          rect: { ...all, ...freeSpot(desk, action.id, all) },
+        })
       // Not past the bottom: moved up to fit, it would cover the title bars of the others.
       const below = Math.max(MIN.h, canvas.h - GAP - win.rect.y)
-      const rect = free ? { ...all, ...free } : size(below)
-      return set(action.id, { fits: false, rect })
+      return set(action.id, { fits: false, rect: size(below) })
     }
     case 'load': {
       const { layout } = action

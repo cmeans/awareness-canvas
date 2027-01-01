@@ -70,15 +70,67 @@ test('opens new windows stacked, each a step further', () => {
   expect(two.order).toEqual(['a', 'b'])
 })
 
-test('opens new windows in a free spot, and stacked when there’s none', () => {
+test('opens new windows in a free spot, or where they cover the least', () => {
   const free = change(one, { do: 'opens', opens: 'free' })
   const two = after(free, add('b'), fit('b'))
   expect(at(two, 'b')).toMatchObject({ x: 336, y: 12 })
+  // Too wide to cover nothing: below the title bars of the others
   const full = after(two, add('c', 900), fit('c', 600))
-  expect(at(full, 'c')).toMatchObject({ x: 88, y: 112, h: 576 })
+  const { y, h } = at(full, 'c')
+  for (const id of ['a', 'b'])
+    expect(y).toBeGreaterThanOrEqual(at(full, id).y + 44)
+  expect(y + h).toBeLessThanOrEqual(688)
   // One that's sized again stays where it is.
   const again = after(two, { do: 'refit', id: 'a' }, fit('a', 220))
   expect(at(again, 'a')).toMatchObject({ x: 24, y: 24, h: 220 })
+})
+
+const overlaps = (desk: Desk) => {
+  const all = Object.keys(desk.wins).map((id) => at(desk, id))
+  return all.flatMap((a, i) =>
+    all
+      .slice(i + 1)
+      .filter(
+        (b) =>
+          a.x < b.x + b.w &&
+          b.x < a.x + a.w &&
+          a.y < b.y + b.h &&
+          b.y < a.y + a.h,
+      ),
+  ).length
+}
+
+test('after a reset, several that wait for a place aren’t in each other’s way', () => {
+  const ids = ['a', 'b', 'c', 'd']
+  const four = after(
+    empty,
+    { do: 'canvas', size: { w: 1000, h: 700 } },
+    { do: 'opens', opens: 'free' },
+    ...ids.map((id) => add(id, 450)),
+  )
+  const sizes = ids.map((id) => fit(id, 300))
+  expect(overlaps(after(four, ...sizes))).toBe(0)
+  // Their contents come in any order, and one can't be loaded yet.
+  const late: Action = { do: 'fit', id: 'a', h: null }
+  expect(overlaps(after(four, late, ...sizes.toReversed()))).toBe(0)
+  const again = after(four, ...sizes, { do: 'reset' }, ...sizes)
+  expect(overlaps(again)).toBe(0)
+  // Too low for all: every title bar can still be seen.
+  const high = after(four, ...ids.map((id) => fit(id, 500)))
+  const bars = ids.map((id) => at(high, id))
+  expect(new Set(bars.map(({ x, y }) => `${x} ${y}`)).size).toBe(4)
+})
+
+test('a drag ends when there’s no room for windows any more, and counts', () => {
+  const held = change(one, drag(one, 30, 0, { pointer: 200 }))
+  const gone = change(held, { do: 'gone' })
+  expect(gone).toMatchObject({ dragging: false, edits: 1 })
+  expect(change(gone, { do: 'gone' })).toBe(gone)
+})
+
+test('one that keeps failing to load changes nothing any more', () => {
+  const late = after(one, add('b'), { do: 'fit', id: 'b', h: null })
+  expect(change(late, { do: 'fit', id: 'b', h: null })).toBe(late)
 })
 
 test('keeps windows inside, or lets them go past the right and bottom', () => {

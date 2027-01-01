@@ -62,6 +62,17 @@ const states: Record<string, (page: Page) => Promise<void>> = {
     await expect(
       page.getByRole('link', { name: 'Approve', exact: true }),
     ).toHaveCount(0)
+    // Also in the lists to choose from
+    await expect(
+      panel(page, 'Agent activity')
+        .getByRole('combobox', { name: 'Who', exact: true })
+        .getByRole('option'),
+    ).toHaveText(['All', '“site”'])
+    await expect(
+      panel(page, 'Alerts')
+        .getByRole('combobox', { name: 'From', exact: true })
+        .getByRole('option'),
+    ).toHaveText(['All', '“<b>nas</b>”'])
     await panel(page, 'Reminders')
       .getByRole('listitem')
       .getByRole('button')
@@ -262,6 +273,26 @@ test('asks for nothing while nobody can see it', async ({ page }) => {
   page.on('request', (request) => asked.push(request.url()))
   await page.clock.runFor(10 * 60_000)
   expect(asked).toEqual([])
+})
+
+test('asks at once after a long time away', async ({ page }) => {
+  await page.clock.install()
+  await open(page)
+  const asked: string[] = []
+  page.on('request', (request) => asked.push(new URL(request.url()).pathname))
+  await inView(page, false)
+  await inView(page, true)
+  expect(asked).toEqual([])
+  await inView(page, false)
+  await page.clock.setSystemTime(Date.now() + 8 * 3_600_000)
+  await inView(page, true)
+  await expect
+    .poll(() => asked.toSorted())
+    .toEqual(
+      ['activity', 'alerts', 'reminders', 'requests'].map(
+        (one) => `/site/${one}`,
+      ),
+    )
 })
 
 test('a refresh doesn’t stop more from loading', async ({ page }) => {
@@ -737,5 +768,102 @@ test.describe('windows', () => {
         Promise.all(['reminders', 'activity'].map((id) => box(page, id))),
       )
       .toEqual(fresh)
+  })
+
+  test('a change made while the arrangement couldn’t be loaded is kept, if there was none', async ({
+    page,
+  }) => {
+    let fail = true
+    await page.route('/site/layout', (route) =>
+      fail
+        ? route.fulfill({ status: 502, body: 'Bad Gateway' })
+        : route.continue(),
+    )
+    await open(page)
+    await press(page, 'Close Alerts')
+    const saved = saving(page)
+    fail = false
+    await (await saved).response()
+    await page.reload()
+    await expect(
+      page.getByRole('button', { name: 'Open Alerts' }),
+    ).toBeVisible()
+  })
+
+  test('the other device’s, which is gone: starts anew', async ({ page }) => {
+    await open(page)
+    const was = await box(page, 'alerts')
+    await page.route('/site/layout', (route) =>
+      route.fulfill({
+        status: 409,
+        json: {
+          error: {
+            code: 'layout_changed',
+            message: 'It changed.',
+            version: null,
+            layout: null,
+          },
+        },
+      }),
+    )
+    await press(page, 'Tidy up')
+    await expect(page.getByRole('alert')).toContainText('on another device', {
+      timeout: 8000,
+    })
+    await press(page, 'The one from there')
+    await expect.poll(() => box(page, 'alerts')).toEqual(was)
+  })
+
+  test('still saves after the page gets narrow in the middle of a drag', async ({
+    page,
+  }) => {
+    await open(page)
+    const was = await box(page, 'activity')
+    await page.mouse.move(was.x + 150, was.y + 20)
+    await page.mouse.down()
+    await page.mouse.move(was.x + 250, was.y + 20, { steps: 4 })
+    await page.setViewportSize({ width: 500, height: 800 })
+    await expect(page.locator('[data-window]')).toHaveCount(0)
+    await page.mouse.up()
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await press(page, 'Close Alerts')
+    const all = saves(page)
+    await saving(page)
+    expect(all.at(-1)?.layout.wins).toMatchObject({ alerts: { open: false } })
+  })
+
+  test('in a free spot, they cover each other only where there’s no room', async ({
+    page,
+  }) => {
+    for (const [width, height, most] of [
+      [1280, 800, 4],
+      [1920, 1080, 1],
+      [2560, 1440, 0],
+    ] as const) {
+      await page.setViewportSize({ width, height })
+      await open(page)
+      await page.getByText('In a free spot').click()
+      await press(page, 'Reset')
+      const all = await Promise.all(
+        ['approvals', 'alerts', 'reminders', 'activity'].map((id) =>
+          box(page, id),
+        ),
+      )
+      const over = all.flatMap((a, i) =>
+        all
+          .slice(i + 1)
+          .filter(
+            (b) =>
+              a.x < b.x + b.width &&
+              b.x < a.x + a.width &&
+              a.y < b.y + b.height &&
+              b.y < a.y + a.height,
+          ),
+      )
+      expect(over.length, `${width}×${height}`).toBeLessThanOrEqual(most)
+      await page.screenshot({
+        path: test.info().outputPath(`free-${width}.png`),
+      })
+    }
   })
 })

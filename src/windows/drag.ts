@@ -65,6 +65,8 @@ export function follow(
     )
   const here = () => ({ x: canvas.scrollLeft, y: canvas.scrollTop })
   const along = (time: number) => {
+    // The windows went away meanwhile.
+    if (!on.isConnected) return over.abort()
     frame = requestAnimationFrame(along)
     const seconds = Math.min(time - last, 50) / 1000
     last = time
@@ -136,7 +138,8 @@ export function follow(
   window.addEventListener(
     'keydown',
     (event) => {
-      if (event.key === 'Escape') end(false)
+      if (!on.isConnected) over.abort()
+      else if (event.key === 'Escape') end(false)
     },
     { signal: over.signal },
   )

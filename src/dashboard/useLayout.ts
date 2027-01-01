@@ -19,6 +19,8 @@ export function useLayout(onSignedOut: () => void) {
     'loading' | 'fine' | 'unread' | 'unsaved' | 'elsewhere'
   >('loading')
   const [saved, setSaved] = useState<Layout | null>(null)
+  // Counts the times that the windows start anew
+  const [fresh, setFresh] = useState(0)
   const version = useRef<string | null>(null)
   const other = useRef<SavedLayout | null>(null)
   const waiting = useRef<Layout | null>(null)
@@ -26,24 +28,6 @@ export function useLayout(onSignedOut: () => void) {
   // Saves without a reply, which may have gone through all the same
   const lost = useRef<Layout[]>([])
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-
-  const load = useCallback(
-    () =>
-      getLayout().then(
-        (found) => {
-          version.current = found.version
-          waiting.current = null
-          setSaved(readLayout(found.layout))
-          setState('fine')
-        },
-        (error: unknown) => {
-          if (error instanceof Refused && error.code === 'signed_out')
-            onSignedOut()
-          else setState('unread')
-        },
-      ),
-    [onSignedOut],
-  )
 
   const saveAll = useCallback(async () => {
     // One at a time: each needs the version the last one got.
@@ -84,6 +68,27 @@ export function useLayout(onSignedOut: () => void) {
     return saving.current
   }, [saveAll])
 
+  const load = useCallback(
+    () =>
+      getLayout().then(
+        (found) => {
+          version.current = found.version
+          const layout = readLayout(found.layout)
+          setState('fine')
+          // With none there, what the person did meanwhile stays.
+          if (!layout) return void save()
+          waiting.current = null
+          setSaved(layout)
+        },
+        (error: unknown) => {
+          if (error instanceof Refused && error.code === 'signed_out')
+            onSignedOut()
+          else setState('unread')
+        },
+      ),
+    [save, onSignedOut],
+  )
+
   const stopped = state === 'unread' || state === 'elsewhere'
   const change = useCallback(
     (layout: Layout) => {
@@ -116,8 +121,10 @@ export function useLayout(onSignedOut: () => void) {
     setState('fine')
     if (theirs) {
       waiting.current = null
-      setSaved(readLayout(found?.layout))
+      const layout = readLayout(found?.layout)
+      setSaved(layout)
+      if (!layout) setFresh((times) => times + 1)
     } else void save()
   }
-  return { state, saved, change, choose, save: stopped ? null : save }
+  return { state, saved, fresh, change, choose, save: stopped ? null : save }
 }

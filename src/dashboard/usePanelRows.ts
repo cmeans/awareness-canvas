@@ -55,11 +55,13 @@ export function usePanelRows<Row extends { id: string }>(
   const parts = useRef(1)
   const newest = useRef(0)
   const busy = useRef(false)
+  const asked = useRef(0)
 
   const ask = useCallback(
     (more: boolean) => {
       const mine = ++newest.current
       busy.current = true
+      asked.current = Date.now()
       const count = parts.current + (more ? 1 : 0)
       return loadParts(load, count).then(
         (found) => {
@@ -96,12 +98,21 @@ export function usePanelRows<Row extends { id: string }>(
   useKeepTrying(now.failed, refresh)
   useEffect(() => {
     if (every === 0) return
-    const timer = setInterval(() => {
+    const turn = () => {
       // Not while it's loading: the newest wins, and “Load more” would come to nothing.
       if (document.visibilityState === 'visible' && !busy.current)
         void refresh()
-    }, every * 1000)
-    return () => clearInterval(timer)
+    }
+    const timer = setInterval(turn, every * 1000)
+    // After a while away, at once
+    const back = () => {
+      if (Date.now() - asked.current >= every * 1000) turn()
+    }
+    document.addEventListener('visibilitychange', back)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', back)
+    }
   }, [every, refresh])
 
   return { ...now, refresh }
