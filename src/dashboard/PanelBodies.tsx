@@ -12,6 +12,7 @@ import {
   type Party,
   type Reminder,
 } from '../api.ts'
+import { Plain } from '../DataTable.tsx'
 import { Quote } from '../Quote.tsx'
 import { link } from '../styles.ts'
 import type { View } from '../table.ts'
@@ -27,12 +28,20 @@ type Shared = {
 }
 
 const time = (iso: string | null) => (iso === null ? null : Date.parse(iso))
+/** Text of others in a list of choices, where it must not look like the page's own */
+const quoted = (text: string) => text && `“${text}”`
 const whoText = (party: Party | null) =>
   party
     ? party.basis === 'site'
       ? 'You, on this site'
-      : party.id
+      : quoted(party.id)
     : 'Not known'
+
+const Long = ({ text }: { text: string }) => (
+  <span className="whitespace-pre-wrap">
+    <Quote text={text} lines />
+  </span>
+)
 
 /** More about a row, leaving out what there's nothing to say about */
 function Facts({ facts }: { facts: [name: string, value: ReactNode][] }) {
@@ -57,6 +66,7 @@ async function waiting(from: string | null): Promise<Part<ApprovalRequest>> {
     rows: requests,
     next: hasMore ? String(offset + requests.length) : null,
     total: null,
+    mayRepeat: true,
   }
 }
 
@@ -83,7 +93,6 @@ export const Approvals = (props: Shared) => (
     {...props}
     name="Waiting approvals"
     load={waiting}
-    id={requestId}
     list
     columns={[
       { name: 'Request', text: ({ number, title }) => `${number}. ${title}` },
@@ -104,13 +113,14 @@ export const Approvals = (props: Shared) => (
     empty="Nothing needs your approval."
   />
 )
-const requestId = ({ id }: { id: string }) => id
 
 const grave = ({ level }: Alert) => level === 'critical'
 
 const alertShow = (column: string, row: Alert) =>
   column === 'Alert' ? (
-    <Quote text={row.message} />
+    <Quote text={row.message} lines />
+  ) : column === 'From' ? (
+    <Quote text={row.source} />
   ) : column === 'Level' && grave(row) ? (
     <strong className="text-critical">critical</strong>
   ) : undefined
@@ -125,12 +135,11 @@ export const Alerts = (props: Shared) => (
     {...props}
     name="Alerts"
     load={getAlerts}
-    id={requestId}
     list
     columns={[
       { name: 'Alert', text: ({ message }) => message },
       { name: 'Level', text: ({ level }) => level, filter: true },
-      { name: 'From', text: ({ source }) => source, filter: true },
+      { name: 'From', text: ({ source }) => quoted(source), filter: true },
       {
         name: 'Since',
         text: ({ created }) => when(created),
@@ -153,7 +162,9 @@ const isDue = ({ due }: Reminder) =>
 
 const reminderShow = (column: string, row: Reminder) =>
   column === 'Reminder' ? (
-    <Quote text={row.goal} />
+    <Quote text={row.goal} lines />
+  ) : column === 'For' ? (
+    <Quote text={row.source} />
   ) : column === 'Due' && row.due !== null && isDue(row) ? (
     <strong className="text-text">{when(row.due)}, due now</strong>
   ) : undefined
@@ -161,8 +172,11 @@ const reminderShow = (column: string, row: Reminder) =>
 const reminderDetails = (row: Reminder) => (
   <Facts
     facts={[
-      ['State', row.state],
-      ['Tags', row.tags.length > 0 && <Quote text={row.tags.join(', ')} />],
+      ['State', <Plain key="state" text={row.state} />],
+      [
+        'Tags',
+        row.tags.length > 0 ? <Quote text={row.tags.join(', ')} /> : null,
+      ],
       ['Made by', <Who key="who" party={row.createdBy} />],
       ['Made', when(row.created)],
     ]}
@@ -174,7 +188,6 @@ export const Reminders = (props: Shared) => (
     {...props}
     name="Reminders"
     load={getReminders}
-    id={requestId}
     list
     columns={[
       { name: 'Reminder', text: ({ goal }) => goal },
@@ -184,7 +197,7 @@ export const Reminders = (props: Shared) => (
         sortBy: ({ due }) => time(due),
       },
       { name: 'Urgency', text: ({ urgency }) => urgency, filter: true },
-      { name: 'For', text: ({ source }) => source, filter: true },
+      { name: 'For', text: ({ source }) => quoted(source), filter: true },
     ]}
     show={reminderShow}
     details={reminderDetails}
@@ -202,7 +215,7 @@ const activityShow = (column: string, row: Activity) =>
     <Who party={row.by} />
   ) : column === 'What' && row.entry?.text ? (
     <span className="line-clamp-2">
-      <Quote text={row.entry.text} />
+      <Quote text={row.entry.text} lines />
     </span>
   ) : undefined
 
@@ -211,11 +224,18 @@ const activityDetails = (row: Activity) => (
     facts={[
       [
         'What',
-        row.entry?.text ? <Quote text={row.entry.text} /> : entryText(row),
+        row.entry?.text ? (
+          <Long text={row.entry.text} />
+        ) : (
+          <Plain text={entryText(row)} />
+        ),
       ],
-      ['Kind of entry', row.entry?.type ?? null],
-      ['In its own words', row.detail && <Quote text={row.detail} />],
-      ['With', row.tool],
+      [
+        'Kind of entry',
+        row.entry?.type ? <Plain text={row.entry.type} /> : null,
+      ],
+      ['In its own words', row.detail && <Long text={row.detail} />],
+      ['With', row.tool && <Plain text={row.tool} />],
     ]}
   />
 )
@@ -225,7 +245,6 @@ export const AgentActivity = (props: Shared) => (
     {...props}
     name="Agent activity"
     load={getActivity}
-    id={activityId}
     columns={[
       {
         name: 'When',
@@ -241,6 +260,3 @@ export const AgentActivity = (props: Shared) => (
     empty="Your agents haven’t done anything yet."
   />
 )
-// An activity has no id of its own.
-const activityId = ({ time: at, action, by, tool, detail, entry }: Activity) =>
-  JSON.stringify([at, action, by, tool, detail, entry?.id])

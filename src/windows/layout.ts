@@ -1,8 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 Chris Means
-import type { Desk, Layout, PanelId, Place, Rect } from './desk.ts'
+import {
+  type Desk,
+  type Layout,
+  LOW,
+  MIN,
+  type PanelId,
+  type Place,
+  type Rect,
+} from './desk.ts'
 
 // What's saved of the windows. It comes back from the server, where agents can write too, so
-// nothing in it is trusted: it can move windows and no more.
+// nothing in it is trusted: it holds what the person can set here too (places, sizes, which
+// windows are open, how often they refresh), and never a window or a title.
 
 /** Places and settings only, no titles or contents */
 export const toLayout = ({ scrolls, opens, order, wins }: Desk): Layout => ({
@@ -53,11 +62,27 @@ export function readLayout(value: unknown): Layout | null {
   }
 }
 
+/** Whether two are the same arrangement, in whatever order the server keeps the names */
+export function sameLayout(one: unknown, other: unknown): boolean {
+  const text = (value: unknown) => {
+    const layout = readLayout(value)
+    return JSON.stringify(
+      layout && {
+        ...layout,
+        wins: Object.entries(layout.wins).toSorted(([a], [b]) =>
+          a < b ? -1 : 1,
+        ),
+      },
+    )
+  }
+  return text(one) === text(other)
+}
+
 function readRect(value: unknown): Rect | null {
   if (!isObject(value)) return null
   const { x, y, w, h } = value
-  if (!fits(x, 0) || !fits(y, 0) || !fits(w, 50) || !fits(h, 50)) return null
-  return { x, y, w, h }
+  if (!fits(x, 0) || !fits(y, 0) || !fits(w, 1) || !fits(h, 1)) return null
+  return { x, y, w: Math.max(MIN.w, w), h: Math.max(LOW, h) }
 }
 
 const fits = (value: unknown, least: number): value is number =>

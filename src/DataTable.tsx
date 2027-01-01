@@ -158,10 +158,10 @@ export function DataTable<Row>({
         </p>
       ) : list ? (
         <ul aria-label={name} className="mt-2">
-          {shown.map((row) => {
+          {shown.map((row, place) => {
             const key = id(row)
             const open = view.open.includes(key)
-            const inside = `${here}-${key}`
+            const inside = `${here}-${place}`
             const [main, ...others] = columns
             const cell = (column: Column<Row>) =>
               show(column.name, row) ?? <Plain text={column.text(row)} />
@@ -246,10 +246,10 @@ export function DataTable<Row>({
             </tr>
           </thead>
           <tbody>
-            {shown.map((row) => {
+            {shown.map((row, place) => {
               const key = id(row)
               const open = view.open.includes(key)
-              const inside = `${here}-${key}`
+              const inside = `${here}-${place}`
               return (
                 <Fragment key={key}>
                   {/* A click anywhere in the row is a shortcut: its button does the same. */}
@@ -359,6 +359,6 @@ const plain = (text: string) =>
     .join('')
 
 /** Text someone else wrote: as it is, with nothing hidden */
-function Plain({ text }: { text: string }) {
+export function Plain({ text }: { text: string }) {
   return <bdi>{plain(text)}</bdi>
 }

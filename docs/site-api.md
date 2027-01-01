@@ -22,6 +22,8 @@ Only a browser sign-in made on the site counts here. The server refuses agents' 
 { "name": "Chris", "codes_set_up": true, "approvals_locked_until": null, "agents": true }
 ```
 
+A server with the calls for the dashboard will also say `"dashboard": true`.
+
 A server without a key for codes leaves `codes_set_up` and `approvals_locked_until` out: a missing `codes_set_up` means false, and a missing `approvals_locked_until` means null.
 
 `approvals_locked_until` is a time while codes are stopped after five wrong ones in a row, and otherwise null. Everything that takes a code shares that count.
@@ -182,7 +184,7 @@ Some replies don't have this body: a refused `Origin`, an unknown address or met
 | `code_needed` | 409 | `setup` came without a code, or with only spaces or hyphens, and codes are already set up. Not a wrong try | |
 | `setup_ended` | 409 | `confirm` came with no setup started, or too late. Not a wrong try | |
 | `codes_unreadable` | 409 | The server's key for codes was changed or lost, so none can work. Whoever runs the server has to reset them. Any call with a code can get this | |
-| `bad_request` | 400 | A list call without a valid `state`, `limit` (at most 100) or `offset`, or a body that didn't arrive whole | |
+| `bad_request` | 400 | A list call without a valid `state`, `limit` (at most 100) or `offset`, a layout over 32 KiB, or a body that didn't arrive whole | |
 | `wrong_code` | 403 | The code didn't match, or was used before (but see `code_used`). An empty one isn't counted | `tries_left` |
 | `bad_name` | 400 | An agent can't have this name | |
 | `name_taken` | 409 | There's already an agent with this name | |
@@ -193,6 +195,7 @@ Some replies don't have this body: a refused `Origin`, an unknown address or met
 | `not_found` | 404 | This person has no such request, agent or key | |
 | `not_waiting` | 409 | Already answered, canceled or expired | `request`, as it is now |
 | `unavailable` | 503 | The server can't answer right now. After an approve or decline, it may still have gone through: ask for the request again before trying again. The same goes for no reply at all | |
+| `layout_changed` | 409 | Another device saved its arrangement of the dashboard since | `version` and `layout`, as they are now |
 | `action_failed` | 500 | The code was right, but the action failed. Nothing was changed and the request is still waiting | |
 
 ## The page itself
@@ -201,7 +204,8 @@ The server hands out this repo's build, plain files, from the same address.
 
 - `/` is the page. `/?request={id}` opens one request: notifications link to that. Anyone can write such a link, so the page takes only a well-formed id (a UUID) from it and shows "not found" for the rest.
 - `/?codes` is where codes and backup codes are set up.
-- `/?agents` is where agents and their keys are managed. The page adds nothing else to the address.
+- `/?agents` is where agents and their keys are managed.
+- `/?dashboard` is the dashboard. The page adds nothing else to the address.
 - The page loads nothing from other addresses and has no inline scripts or styles, so the server sends the `Content-Security-Policy` in [vite.config.ts](../vite.config.ts). The browser tests run under it.
 - Files under `/assets/` have a fingerprint in their names and can be cached for good. `index.html` is sent with `Cache-Control: no-store`: otherwise the browser's Back button could bring back a page that showed backup codes or a key.
 

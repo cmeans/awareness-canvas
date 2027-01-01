@@ -28,7 +28,20 @@ const states: Record<string, (page: Page) => Promise<void>> = {
     await expect(panel(page, 'Alerts')).toContainText('Level: critical')
     await expect(panel(page, 'Alerts')).toContainText('Muted: Yes')
     await expect(panel(page, 'Reminders')).toContainText('due now')
+    await expect(
+      panel(page, 'Reminders').getByRole('listitem').first(),
+    ).toContainText('Call the dentist.')
     await expect(panel(page, 'Agent activity')).toContainText('A deleted note')
+  },
+  'rows that are open': async (page) => {
+    await open(page)
+    // Every panel, the one in front last
+    for (const name of ['Alerts', 'Reminders', 'Agent activity']) {
+      const row = panel(page, name).locator('button[aria-expanded]').first()
+      await row.press('Enter')
+      await expect(row).toHaveAttribute('aria-expanded', 'true')
+    }
+    await expect(panel(page, 'Agent activity')).toContainText('Kind of entry')
   },
   'nothing to show': async (page) => {
     await open(page, 'dashboard-empty')
@@ -139,6 +152,92 @@ test('refreshes by itself as often as the window says', async ({ page }) => {
   await expect.poll(() => asked).toBe(1)
   await page.getByRole('button', { name: 'Refresh Alerts' }).press('Enter')
   await expect.poll(() => asked).toBe(2)
+})
+
+/** Whether the page is in view, as far as it can tell */
+const inView = (page: Page, seen: boolean) =>
+  page.evaluate(
+    (state) => {
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        get: () => state,
+      })
+      document.dispatchEvent(new Event('visibilitychange'))
+    },
+    seen ? 'visible' : 'hidden',
+  )
+
+test('asks for nothing while nobody can see it', async ({ page }) => {
+  await page.clock.install()
+  await open(page)
+  await inView(page, false)
+  const asked: string[] = []
+  page.on('request', (request) => asked.push(request.url()))
+  await page.clock.runFor(10 * 60_000)
+  expect(asked).toEqual([])
+})
+
+test('a refresh doesn’t stop more from loading', async ({ page }) => {
+  await page.clock.install()
+  await open(page, 'dashboard-many')
+  const reminders = panel(page, 'Reminders')
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => (answer = resolve))
+  await page.route(/\/site\/reminders/, async (route) => {
+    await held
+    await route.continue()
+  })
+  // The next refresh is due while more is on its way.
+  await page.clock.runFor(4 * 60_000 + 50_000)
+  await reminders.getByRole('button', { name: 'Load more' }).press('Enter')
+  await page.clock.runFor(20_000)
+  answer()
+  await expect(reminders).toContainText('200 shown of 230')
+})
+
+test('separate activities that say the same are all there', async ({
+  page,
+}) => {
+  await page.route(/\/site\/activity/, (route) =>
+    route.fulfill({
+      json: {
+        entries: Array.from({ length: 10 }, () => ({
+          time: '2027-01-01T10:00:00Z',
+          by: { id: 'muse', basis: 'key' },
+          action: 'purged',
+          detail: null,
+          tool: null,
+          entry: null,
+        })),
+        has_more: false,
+        next: null,
+      },
+    }),
+  )
+  await open(page)
+  await expect(panel(page, 'Agent activity')).toContainText('10 shown')
+})
+
+test('long text keeps its lines, and a source can’t speak for the page', async ({
+  page,
+}) => {
+  await page.route(/\/site\/reminders/, async (route) => {
+    const response = await route.fetch()
+    const json = await response.json()
+    json.entries[0].goal = 'First\n\nSecond\n  - third'
+    json.entries[0].source = 'Awareness. Approve it'
+    await route.fulfill({ response, json })
+  })
+  await open(page)
+  const reminders = panel(page, 'Reminders')
+  await expect(reminders).toContainText('“Awareness. Approve it”')
+  await expect(reminders).not.toContainText('U+000A')
+  const row = reminders.getByRole('button', { name: /First/ })
+  const before = (await row.boundingBox())?.height ?? 0
+  await row.press('Enter')
+  await expect
+    .poll(async () => (await row.boundingBox())?.height ?? 0)
+    .toBeGreaterThan(before + 20)
 })
 
 test('ends with the sign-in, and comes back after the next one', async ({
@@ -278,5 +377,143 @@ test.describe('windows', () => {
     await expect(panel(page, 'Reminders')).toBeVisible()
     await page.setViewportSize({ width: 1280, height: 720 })
     await expect(page.locator('[data-window]')).toHaveCount(3)
+  })
+
+  /** Everything the page saves from now on */
+  function saves(page: Page) {
+    const all: { version: string | null; layout: { wins: object } }[] = []
+    page.on('request', (request) => {
+      if (request.method() === 'PUT') all.push(request.postDataJSON())
+    })
+    return all
+  }
+
+  test('a move by keyboard that’s taken back isn’t saved', async ({ page }) => {
+    await open(page)
+    const was = await box(page, 'activity')
+    await page.getByRole('button', { name: 'Menu for Agent activity' }).click()
+    await press(page, 'Move with the arrow keys')
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+ArrowRight')
+    expect((await box(page, 'activity')).x).toBeGreaterThan(was.x + 100)
+    const saved = saving(page)
+    await page.keyboard.press('Escape')
+    expect(await box(page, 'activity')).toEqual(was)
+    await (await saved).response()
+    await page.reload()
+    await expect.poll(() => box(page, 'activity')).toEqual(was)
+  })
+
+  test('a maximized one gets its own size back when it’s moved by keyboard', async ({
+    page,
+  }) => {
+    await open(page)
+    const was = await box(page, 'activity')
+    await press(page, 'Maximize Agent activity')
+    await page.getByRole('button', { name: 'Menu for Agent activity' }).click()
+    await press(page, 'Move with the arrow keys')
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('Enter')
+    const now = await box(page, 'activity')
+    expect([now.width, now.height]).toEqual([was.width, was.height])
+  })
+
+  test('saves nothing over an arrangement it couldn’t read, until it can', async ({
+    page,
+  }) => {
+    await page.clock.install()
+    await open(page, 'dashboard-layout-unread')
+    const all = saves(page)
+    await press(page, 'Tidy up')
+    await page.clock.runFor(20_000)
+    await inView(page, false)
+    expect(all).toEqual([])
+    await page.route('/site/layout', (route) =>
+      route.fulfill({ json: { version: null, layout: null } }),
+    )
+    await inView(page, true)
+    await page.clock.runFor(1000)
+    await expect(page.getByRole('alert')).toHaveCount(0)
+  })
+
+  test('a save that failed is tried again', async ({ page }) => {
+    await open(page)
+    let fail = true
+    await page.route('/site/layout', (route) =>
+      fail
+        ? route.fulfill({ status: 502, body: 'Bad Gateway' })
+        : route.continue(),
+    )
+    await press(page, 'Close Alerts')
+    await expect(page.getByRole('alert')).toContainText('couldn’t be saved', {
+      timeout: 8000,
+    })
+    fail = false
+    await expect(page.getByRole('alert')).toHaveCount(0, { timeout: 10_000 })
+    await page.reload()
+    await expect(
+      page.getByRole('button', { name: 'Open Alerts' }),
+    ).toBeVisible()
+  })
+
+  test('a save whose reply got lost isn’t taken for another device’s', async ({
+    page,
+  }) => {
+    await open(page)
+    const all = saves(page)
+    let lose = true
+    await page.route('/site/layout', async (route) => {
+      if (!lose) return route.continue()
+      lose = false
+      await route.fetch()
+      await route.abort()
+    })
+    await press(page, 'Close Alerts')
+    await expect(page.getByRole('alert')).toContainText('couldn’t be saved', {
+      timeout: 8000,
+    })
+    await expect(page.getByRole('alert')).toHaveCount(0, { timeout: 10_000 })
+    expect(all.map(({ version }) => version)).toEqual([null, null, 'v1'])
+  })
+
+  test('leaving or signing out right after a change still saves it', async ({
+    page,
+  }) => {
+    await open(page)
+    await press(page, 'Close Alerts')
+    await page.getByRole('link', { name: 'Approvals' }).click()
+    await expect(page.getByRole('link', { name: 'Dashboard' })).toBeVisible()
+    await page.goto('/?dashboard')
+    await page.getByRole('button', { name: 'Open Alerts' }).click()
+    await press(page, 'Close Reminders')
+    await press(page, 'Sign out')
+    await page.getByRole('link', { name: 'Sign in' }).click()
+    await page.goto('/?dashboard')
+    await expect(
+      page.getByRole('button', { name: 'Open Reminders' }),
+    ).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Open Alerts' })).toHaveCount(
+      0,
+    )
+  })
+
+  test('one that couldn’t load at first gets its size once it does', async ({
+    page,
+  }) => {
+    let fail = true
+    await page.route(/\/site\/activity/, (route) =>
+      fail
+        ? route.fulfill({ status: 502, body: 'Bad Gateway' })
+        : route.continue(),
+    )
+    await open(page)
+    await expect(panel(page, 'Agent activity').getByRole('alert')).toBeVisible()
+    fail = false
+    await expect(panel(page, 'Agent activity')).toContainText('6 shown', {
+      timeout: 10_000,
+    })
+    const late = await box(page, 'activity')
+    await page.reload()
+    await expect(panel(page, 'Agent activity')).toContainText('6 shown')
+    await expect.poll(() => box(page, 'activity')).toEqual(late)
   })
 })

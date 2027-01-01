@@ -17,7 +17,7 @@ export function Dashboard({
   /** Must stay the same function */
   onSignedOut: () => void
 }) {
-  const { state, saved, change, choose } = useLayout(onSignedOut)
+  const { state, saved, change, choose, save } = useLayout(onSignedOut)
   // Kept here, so that a search is still there after minimizing.
   const [views, setViews] = useState<Partial<Record<string, View>>>({})
   const all = useMemo(
@@ -58,7 +58,17 @@ export function Dashboard({
         <p className="text-sm text-quiet">
           Signed in as <Quote text={me.name} />
         </p>
-        <form method="post" action="/site/signout">
+        <form
+          method="post"
+          action="/site/signout"
+          onSubmit={(event) => {
+            // The last places first: after signing out, nothing can be saved.
+            event.preventDefault()
+            const form = event.currentTarget
+            const soon = new Promise((resolve) => setTimeout(resolve, 2000))
+            void Promise.race([save?.(), soon]).then(() => form.submit())
+          }}
+        >
           <button
             type="submit"
             className={`${link} min-h-9 text-sm`}
@@ -81,8 +91,8 @@ export function Dashboard({
       )}
       {state === 'elsewhere' && (
         <Note>
-          You also moved your windows on another device. Which arrangement do
-          you want?{' '}
+          Your arrangement was also changed somewhere else, such as on another
+          device. Which one do you want?{' '}
           <button type="button" className={link} onClick={() => choose(true)}>
             The one from there
           </button>{' '}

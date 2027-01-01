@@ -10,8 +10,9 @@ export type Win = {
   title: string
   /** How wide its contents want it */
   wide: number
-  /** Its contents are still to decide how high it is. A new one may also go to a free spot. */
-  fits: false | 'new' | 'again'
+  /** Its contents are still to decide how high it is. A new one may also go to a free spot.
+   * A late one's couldn't be loaded yet. */
+  fits: false | 'new' | 'again' | 'late'
   /** Where the person put it. It's shown where `shown` says, which may be less far out. */
   rect: Rect
   place: Place
@@ -77,14 +78,15 @@ export type Action =
   | { do: 'add'; id: PanelId; title: string; every: number; wide: number }
   | { do: 'refit'; id: PanelId }
   | { do: 'load'; layout: Layout }
-  | { do: 'fit'; id: PanelId; h: number }
+  /** Without a height, its contents couldn't be loaded yet. */
+  | { do: 'fit'; id: PanelId; h: number | null }
 
 /** Around and between windows that are lined up. Leaves room to grab their edges. */
 const GAP = 12
 const SNAP = 10
-const MIN: Size = { w: 280, h: 160 }
+export const MIN: Size = { w: 280, h: 160 }
 /** A window with little in it can be lower than the person can make one. */
-const LOW = 100
+export const LOW = 100
 /** How near the canvas's side the pointer offers that half */
 export const SIDE = 20
 /** Past the last window, when the canvas scrolls */
@@ -296,8 +298,6 @@ const placed: Record<Place, string> = {
 const passing: ReadonlySet<Action['do']> = new Set([
   'canvas',
   'scrolled',
-  'front',
-  'cancel',
   'add',
   'fit',
   'load',
@@ -307,7 +307,7 @@ export function change(desk: Desk, action: Action): Desk {
   const next = changed(desk, action)
   // By pointer, a drag counts once it's let go.
   const still = action.do === 'drag' && action.pointer !== undefined
-  return passing.has(action.do) || still
+  return next === desk || passing.has(action.do) || still
     ? next
     : { ...next, edits: desk.edits + 1 }
 }
@@ -467,10 +467,12 @@ function changed(desk: Desk, action: Action): Desk {
     }
     case 'fit': {
       const win = wins[action.id] as Win
-      if (!win.fits) return desk
+      const { h } = action
+      if (!win.fits || (h === null && win.fits === 'late')) return desk
+      if (h === null) return set(action.id, { fits: 'late' })
       const size = (most: number) => ({
         ...win.rect,
-        h: Math.round(between(LOW, action.h, most)),
+        h: Math.round(between(LOW, h, most)),
       })
       const all = size(canvas.h - 2 * GAP)
       if (win.fits === 'again')

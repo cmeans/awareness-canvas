@@ -172,4 +172,13 @@ test('counts what’s worth saving: not what the page does, and a drag once', ()
   )
   expect(after(one, drag(one, 30, 0)).edits).toBe(1)
   expect(after(one, { do: 'close', id: 'a' }, { do: 'tidy' }).edits).toBe(2)
+  // By keyboard, each step counts, so taking them back must too.
+  const back = after(one, drag(one, 30, 0), {
+    do: 'cancel',
+    id: 'a',
+    was: win(one, 'a'),
+  })
+  expect(back.edits).toBe(2)
+  // In front already
+  expect(after(one, { do: 'front', id: 'a' }).edits).toBe(0)
 })

@@ -15,19 +15,23 @@ type Rows<Row> = {
 }
 
 /** As many parts as the person has looked at, so that none disappear */
-async function loadParts<Row>(
+export async function loadParts<Row extends { id: string }>(
   load: (from: string | null) => Promise<Part<Row>>,
-  key: (row: Row) => string,
   count: number,
 ) {
   const rows = new Map<string, Row>()
+  const times = new Map<string, number>()
   let next: string | null = null
   let total: number | null = null
   for (let i = 0; i < count; i++) {
     // oxlint-disable-next-line no-await-in-loop -- each says where the next one starts
     const part: Part<Row> = await load(next)
-    // One that's new since the last part moves the rest along, so it could come twice.
-    for (const row of part.rows) rows.set(key(row), row)
+    for (const row of part.rows) {
+      const time = times.get(row.id) ?? 0
+      times.set(row.id, time + 1)
+      const id = part.mayRepeat || time === 0 ? row.id : `${row.id} ${time}`
+      rows.set(id, { ...row, id })
+    }
     ;({ next, total } = part)
     if (next === null) break
   }
@@ -35,9 +39,8 @@ async function loadParts<Row>(
 }
 
 /** Rows of a panel: refreshed every so many seconds, as long as someone can see the page. */
-export function usePanelRows<Row>(
+export function usePanelRows<Row extends { id: string }>(
   load: (from: string | null) => Promise<Part<Row>>,
-  key: (row: Row) => string,
   every: number,
   onSignedOut: () => void,
 ) {
@@ -51,27 +54,31 @@ export function usePanelRows<Row>(
   })
   const parts = useRef(1)
   const newest = useRef(0)
+  const busy = useRef(false)
 
   const ask = useCallback(
     (more: boolean) => {
       const mine = ++newest.current
+      busy.current = true
       const count = parts.current + (more ? 1 : 0)
-      return loadParts(load, key, count).then(
+      return loadParts(load, count).then(
         (found) => {
           if (mine !== newest.current) return
+          busy.current = false
           parts.current = count
           const at = new Date().toISOString()
           setNow({ ...found, at, failed: false, loading: null })
         },
         (error: unknown) => {
           if (mine !== newest.current) return
+          busy.current = false
           if (error instanceof Refused && error.code === 'signed_out')
             onSignedOut()
           else setNow((old) => ({ ...old, failed: true, loading: null }))
         },
       )
     },
-    [load, key, onSignedOut],
+    [load, onSignedOut],
   )
   const refresh = useCallback(
     (more = false) => {
@@ -90,7 +97,9 @@ export function usePanelRows<Row>(
   useEffect(() => {
     if (every === 0) return
     const timer = setInterval(() => {
-      if (document.visibilityState === 'visible') void refresh()
+      // Not while it's loading: the newest wins, and “Load more” would come to nothing.
+      if (document.visibilityState === 'visible' && !busy.current)
+        void refresh()
     }, every * 1000)
     return () => clearInterval(timer)
   }, [every, refresh])

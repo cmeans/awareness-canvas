@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 Chris Means
-import type { ReactNode } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import type { Part } from '../api.ts'
 import { DataTable } from '../DataTable.tsx'
 import { link } from '../styles.ts'
@@ -7,10 +7,9 @@ import type { Column, View } from '../table.ts'
 import { when } from '../when.ts'
 import { usePanelRows } from './usePanelRows.ts'
 
-type Props<Row> = {
+type Props<Row extends { id: string }> = {
   name: string
   load: (from: string | null) => Promise<Part<Row>>
-  id: (row: Row) => string
   columns: readonly [Column<Row>, ...Column<Row>[]]
   show?: (column: string, row: Row) => ReactNode
   details: (row: Row) => ReactNode
@@ -23,7 +22,9 @@ type Props<Row> = {
 }
 
 /** What's in a panel: rows from the server, and how fresh they are */
-export function PanelTable<Row>({
+const rowId = ({ id }: { id: string }) => id
+
+export function PanelTable<Row extends { id: string }>({
   load,
   every,
   onSignedOut,
@@ -31,13 +32,19 @@ export function PanelTable<Row>({
 }: Props<Row>) {
   const { rows, next, total, at, failed, loading, refresh } = usePanelRows(
     load,
-    table.id,
     every,
     onSignedOut,
   )
+  const [, setSeen] = useState(0)
+  useEffect(() => {
+    // "Today" may have become "yesterday", and a reminder due.
+    const back = () => setSeen((times) => times + 1)
+    document.addEventListener('visibilitychange', back)
+    return () => document.removeEventListener('visibilitychange', back)
+  }, [])
   if (!rows)
     return failed ? (
-      <p role="alert">
+      <p role="alert" data-retrying>
         {table.name} couldn’t be loaded. This page keeps trying.
       </p>
     ) : (
@@ -69,6 +76,7 @@ export function PanelTable<Row>({
       <DataTable
         {...table}
         rows={rows}
+        id={rowId}
         total={total}
         loadingMore={loading === 'more'}
         {...(next === null ? {} : { onMore: () => void refresh(true) })}

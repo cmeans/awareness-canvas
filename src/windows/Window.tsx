@@ -94,6 +94,8 @@ export const Window = memo(function Window({
     const look = () => {
       // Its contents say so while they're loading.
       if (inside.querySelector('[aria-busy=true]')) return
+      if (inside.querySelector('[data-retrying]'))
+        return act({ do: 'fit', id, h: null })
       const h = inside.getBoundingClientRect().height + AROUND
       act({ do: 'fit', id, h })
     }
@@ -114,6 +116,12 @@ export const Window = memo(function Window({
       ? rect
       : { ...rect, x: rect.x + on.scrollLeft, y: rect.y + on.scrollTop }
 
+  /** Its own size, at this place */
+  const ownSize = (at: Rect): Rect => {
+    const { w, h } = shown({ ...win, place: 'free' }, canvas, scrolls)
+    return { x: at.x, y: at.y, w, h }
+  }
+
   const grab = (edges: Edges) => (down: PointerEvent<HTMLElement>) => {
     const on = around()
     if (down.button !== 0 || !down.isPrimary || !on) return
@@ -121,10 +129,10 @@ export const Window = memo(function Window({
     let from = onCanvas(on)
     if (!edges && win.place !== 'free') {
       // Back to its own size, with the pointer as far along the title bar as it was.
-      const { w, h } = shown({ ...win, place: 'free' }, canvas, scrolls)
+      const own = ownSize(from)
       const x = down.clientX - on.getBoundingClientRect().left
       const along = (x - rect.x) / rect.w
-      from = { x: x + on.scrollLeft - along * w, y: from.y, w, h }
+      from = { ...own, x: x + on.scrollLeft - along * own.w }
     }
     follow(down, on, {
       edges,
@@ -234,7 +242,7 @@ export const Window = memo(function Window({
               const on = around()
               if (!on) return
               const at = { x: on.scrollLeft, y: on.scrollTop }
-              const from = onCanvas(on)
+              const from = keys.edges ? onCanvas(on) : ownSize(onCanvas(on))
               act({ do: 'drag', id, edges: keys.edges, from, dx, dy, at })
               // The corner that moves, or else the whole window
               requestAnimationFrame(() =>

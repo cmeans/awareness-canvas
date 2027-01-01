@@ -63,7 +63,9 @@ export function Canvas({
   const told = useRef(0)
   const { edits } = desk
   // Their contents still decide how high these are.
-  const settling = Object.values(desk.wins).some((win) => isUp(win) && win.fits)
+  const settling = Object.values(desk.wins).some(
+    (win) => isUp(win) && win.fits && win.fits !== 'late',
+  )
   useEffect(() => {
     if (edits === told.current || settling) return
     told.current = edits
@@ -80,11 +82,21 @@ export function Canvas({
   return isRoomy ? (
     <Windows panels={panels} desk={desk} act={act} />
   ) : (
-    <Column panels={panels} />
+    <Column
+      panels={panels}
+      every={(id) => (desk.wins[id] ?? saved?.wins[id])?.every}
+    />
   )
 }
 
-function Column({ panels }: { panels: readonly Panel[] }) {
+function Column({
+  panels,
+  every: set,
+}: {
+  panels: readonly Panel[]
+  /** What the person set, if anything */
+  every: (id: PanelId) => number | undefined
+}) {
   return (
     <div className="grid gap-4 p-4">
       {panels.map(({ id, title, every, body }) => (
@@ -99,7 +111,7 @@ function Column({ panels }: { panels: readonly Panel[] }) {
           >
             {title}
           </h2>
-          <div className="p-4">{body(every)}</div>
+          <div className="p-4">{body(set(id) ?? every)}</div>
         </section>
       ))}
     </div>

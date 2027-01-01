@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 Chris Means
 import { expect, test } from 'vitest'
 import { type Action, change, empty } from './desk.ts'
-import { readLayout, toLayout } from './layout.ts'
+import { readLayout, sameLayout, toLayout } from './layout.ts'
 
 const add = (id: string): Action => ({
   do: 'add',
@@ -68,4 +68,22 @@ test('a saved layout can’t bring in a window, a title or odd places', () => {
 test('nothing saved, or nothing that can be read, is no layout', () => {
   for (const value of [null, undefined, 'x', [], {}, { wins: [] }])
     expect(readLayout(value)).toBeNull()
+})
+
+test('no smaller than a person could make it', () => {
+  const win = { rect: { x: 9, y: 9, w: 50, h: 50 }, place: 'free', every: 60 }
+  expect(readLayout({ wins: { a: win } })?.wins.a?.rect).toEqual({
+    x: 9,
+    y: 9,
+    w: 280,
+    h: 100,
+  })
+})
+
+test('is the same in another order, and not with another place', () => {
+  const layout = toLayout(moved.reduce(change, empty))
+  const { a, b } = layout.wins
+  expect(sameLayout(layout, { ...layout, wins: { b, a } })).toBe(true)
+  expect(sameLayout(layout, { ...layout, wins: { a, b: a } })).toBe(false)
+  expect(sameLayout(layout, { ...layout, order: ['b'] })).toBe(false)
 })

@@ -13,7 +13,7 @@ Over time, your canvas becomes your personalized dashboard — not because you c
 
 ## Status
 
-**Just started.** So far there are two plain web pages: one for approving things that can't be undone (see [docs/page-one-approvals.md](docs/page-one-approvals.md)), and one for your agents and their keys. mcp-awareness serves them from this repo's [releases](https://github.com/cmeans/awareness-canvas/releases). The chat panel and canvas described here come later: see [docs/design.md](docs/design.md).
+**Just started.** So far there are two plain web pages, one for approving things that can't be undone (see [docs/page-one-approvals.md](docs/page-one-approvals.md)), and one for your agents and their keys, and a first dashboard: a canvas with windows for approvals, alerts, reminders and what your agents did. The dashboard shows up once the server has the calls for it. mcp-awareness serves the pages from this repo's [releases](https://github.com/cmeans/awareness-canvas/releases). The chat panel, and the widgets your AI makes, come later: see [docs/design.md](docs/design.md).
 
 ## How it works
 

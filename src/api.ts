@@ -219,6 +219,8 @@ export type Reminder = {
 }
 
 export type Activity = {
+  /** The server gives none: it's what it says, so several can have the same. */
+  id: string
   time: string
   by: Party | null
   action: string
@@ -235,6 +237,8 @@ export type Part<Row> = {
   next: string | null
   /** How many there are in all, if the server says */
   total: number | null
+  /** Whether a row of the last part can come again, because new ones moved it along */
+  mayRepeat: boolean
 }
 
 const atOnce = 100
@@ -257,6 +261,7 @@ async function getPart<Row>(
     rows: list.entries.map(read),
     next: list.has_more === true ? String(offset + list.entries.length) : null,
     total: typeof list.total === 'number' ? list.total : null,
+    mayRepeat: true,
   }
 }
 
@@ -273,6 +278,7 @@ export async function getActivity(
         ? list.next
         : null,
     total: null,
+    mayRepeat: false,
   }
 }
 
@@ -458,7 +464,7 @@ function readReminder(value: unknown): Reminder {
 function readActivity(value: unknown): Activity {
   if (!isObject(value) || !isTime(value.time)) throw new NoAnswer()
   const { entry } = value
-  return {
+  const found = {
     time: value.time,
     by: readParty(value.by),
     action: text(value.action),
@@ -473,6 +479,7 @@ function readActivity(value: unknown): Activity {
           }
         : null,
   }
+  return { id: JSON.stringify(found), ...found }
 }
 
 const readSaved = (value: Record<string, unknown>): SavedLayout => ({

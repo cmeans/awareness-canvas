@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { getLayout, Refused, type SavedLayout, saveLayout } from '../api.ts'
 import { useKeepTrying } from '../waiting.ts'
 import type { Layout } from '../windows/desk.ts'
-import { readLayout } from '../windows/layout.ts'
+import { readLayout, sameLayout } from '../windows/layout.ts'
 
 /** How long the person must leave the windows alone before their places are saved */
 const rest = 3000
@@ -23,6 +23,8 @@ export function useLayout(onSignedOut: () => void) {
   const other = useRef<SavedLayout | null>(null)
   const waiting = useRef<Layout | null>(null)
   const saving = useRef(false)
+  // Saves without a reply, which may have gone through all the same
+  const lost = useRef<Layout[]>([])
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
 
   const load = useCallback(
@@ -53,6 +55,7 @@ export function useLayout(onSignedOut: () => void) {
       try {
         // oxlint-disable-next-line no-await-in-loop -- see above
         version.current = (await saveLayout(version.current, layout)).version
+        lost.current = []
         setState('fine')
       } catch (error) {
         // What came after this one is newer.
@@ -60,9 +63,18 @@ export function useLayout(onSignedOut: () => void) {
         if (error instanceof Refused && error.code === 'signed_out')
           onSignedOut()
         else if (error instanceof Refused && error.layout) {
+          const theirs = error.layout
+          if (lost.current.some((one) => sameLayout(one, theirs.layout))) {
+            version.current = theirs.version
+            lost.current = []
+            continue
+          }
           other.current = error.layout
           setState('elsewhere')
-        } else setState('unsaved')
+        } else {
+          lost.current.push(layout)
+          setState('unsaved')
+        }
         return
       } finally {
         saving.current = false
@@ -98,11 +110,12 @@ export function useLayout(onSignedOut: () => void) {
     const found = other.current
     other.current = null
     version.current = found?.version ?? null
+    lost.current = []
     setState('fine')
     if (theirs) {
       waiting.current = null
       setSaved(readLayout(found?.layout))
     } else void save()
   }
-  return { state, saved, change, choose }
+  return { state, saved, change, choose, save: stopped ? null : save }
 }

@@ -32,3 +32,17 @@ test('marks what it added, so text that only looks like a mark can be told apart
     { text: '[U+202E]', hidden: true },
   ])
 })
+
+test.each([
+  ['a\r\nb\n\nc', 'a\nb\n\nc'],
+  ['- a\n    - b', '- a\n    - b'],
+  ['a\n\n\n\nb', 'a\n\n[U+000A][U+000A]b'],
+  ['a' + ' '.repeat(10) + 'b', 'a' + ' '.repeat(8) + '[U+0020][U+0020]b'],
+  ['a\tb\u202Ec\u200B', 'a[U+0009]b[U+202E]c[U+200B]'],
+])('in long text, %j is shown as %j', (text, expected) => {
+  expect(
+    visiblePieces(text, true)
+      .map((piece) => piece.text)
+      .join(''),
+  ).toBe(expected)
+})
