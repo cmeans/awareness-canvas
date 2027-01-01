@@ -9,6 +9,9 @@ const pause = (tries: number) => Math.min(1000 * 2 ** tries, 15_000)
 
 const giveUpAfter = 2 * 60_000
 
+/** With no answer for this long, it says that it's waiting. A code may be too old by then. */
+const patience = 20_000
+
 /** Whether the server is there, came back, stayed away, or nobody wants to know any more. */
 export type Found = 'there' | 'back' | 'gone' | 'stopped'
 
@@ -18,18 +21,27 @@ export async function waitForServer(
   onWait: () => void,
 ): Promise<Found> {
   const until = Date.now() + giveUpAfter
+  let waited = false
+  const wait = () => {
+    waited = true
+    onWait()
+  }
   const stopped = new Promise<false>((resolve) =>
     signal.addEventListener('abort', () => resolve(false), { once: true }),
   )
   for (let tries = 0; ; tries++) {
+    const from = Date.now()
+    const timer = setTimeout(wait, patience)
     const there = await Promise.race([isThere(), stopped])
+    clearTimeout(timer)
     if (signal.aborted) return 'stopped'
     const now = Date.now()
     // Also if it answers after all: this device may have been asleep, and the person gone.
     if (now > until) return 'gone'
-    if (there) return tries === 0 ? 'there' : 'back'
+    // After a sleep, the answer can come before the timer knows how late it is.
+    if (there) return waited || now - from >= patience ? 'back' : 'there'
     if (now + pause(tries) > until) return 'gone'
-    onWait()
+    wait()
     await Promise.race([
       new Promise((resolve) => setTimeout(resolve, pause(tries))),
       stopped,

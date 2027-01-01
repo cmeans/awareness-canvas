@@ -2,7 +2,7 @@
 import { type ReactNode, type RefObject, useId, useRef, useState } from 'react'
 import { type Me, NoAnswer, NotOffered, Refused } from './api.ts'
 import { CodeField } from './CodeField.tsx'
-import { mayTakeFocus } from './focus.ts'
+import { focusField, mayTakeFocus } from './focus.ts'
 import { link, mainButton } from './styles.ts'
 import { notYourTurn, useHold } from './useHold.tsx'
 import { isEmptyCode, usedCode, wrongCode } from './wrongCode.ts'
@@ -88,12 +88,7 @@ export function CodeForm({
     hold.setMine(false)
   }
 
-  const focusCode = () => {
-    const now = document.activeElement
-    const typesElsewhere =
-      now?.matches('input, select, textarea') && !form.current?.contains(now)
-    if (!typesElsewhere) input.current?.focus()
-  }
+  const focusCode = () => focusField(input.current, form.current)
 
   async function explain(error: unknown) {
     if (error instanceof NotOffered) {

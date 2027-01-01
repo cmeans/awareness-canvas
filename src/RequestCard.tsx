@@ -10,7 +10,7 @@ import {
   Refused,
 } from './api.ts'
 import { CodeField } from './CodeField.tsx'
-import { mayTakeFocus } from './focus.ts'
+import { focusField, mayTakeFocus } from './focus.ts'
 import { outcome } from './outcome.ts'
 import { button, card, link, mainButton } from './styles.ts'
 import { useHold } from './useHold.tsx'
@@ -157,11 +157,11 @@ export function RequestCard({
         return
       case 'code_used':
         setProblem({ text: usedCode, withCode: true })
-        input.current?.focus()
+        focusField(input.current, section.current)
         return
       case 'wrong_code':
         setProblem({ text: wrongCode(backup, error.triesLeft), withCode: true })
-        input.current?.focus()
+        focusField(input.current, section.current)
         return
       case 'action_failed':
         setProblem({

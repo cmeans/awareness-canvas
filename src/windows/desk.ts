@@ -18,6 +18,8 @@ export type Win = {
   place: Place
   open: boolean
   minimized: boolean
+  /** How high its contents are, as long as only the page placed it: then it can place it again */
+  auto?: number | undefined
   /** Seconds between refreshes, 0 for never */
   every: number
 }
@@ -28,8 +30,8 @@ export type Desk = {
   canvas: Size
   /** Windows can go past its right and bottom, and it scrolls. Or else they stay inside. */
   scrolls: boolean
-  /** Where a new window goes: a step further than the last one, or a free spot, or if there's none, where it covers the
-   * least */
+  /** Where a new window goes: a step further than the last one, or a free spot, or if there's
+   * none, where it covers the least. If that would hide a title bar, they're stacked too. */
   opens: 'stacked' | 'free'
   /** How far it's scrolled */
   at: Point
@@ -233,6 +235,15 @@ function spot(n: number, wide: number, c: Size): Rect {
   }
 }
 
+/** Where a window is in the whole canvas. One that fills a half or all goes along with the view. */
+function inCanvas(win: Win, c: Size, scrolls: boolean, at: Point): Rect {
+  const r = shown(win, c, scrolls)
+  return win.place === 'free' ? r : { ...r, x: r.x + at.x, y: r.y + at.y }
+}
+
+/** One that waits for its own place is in nobody's way. */
+const waits = ({ fits }: Win) => fits === 'new' || fits === 'late'
+
 const shared = (a: Rect, b: Rect) =>
   Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) *
   Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y))
@@ -244,16 +255,9 @@ function freeSpot(
   { w, h }: Size,
 ): Point {
   const others = Object.entries(wins).flatMap(([one, win]) => {
-    // One that waits for its own place is in nobody's way.
-    const waits = win.fits === 'new' || win.fits === 'late'
-    if (one === id || !isUp(win) || waits) return []
-    const r = shown(win, c, scrolls)
+    if (one === id || !isUp(win) || waits(win)) return []
     const above = order.indexOf(one) > order.indexOf(id)
-    return [
-      win.place === 'free'
-        ? { ...r, above }
-        : { ...r, above, x: r.x + at.x, y: r.y + at.y },
-    ]
+    return [{ ...inCanvas(win, c, scrolls, at), above }]
   })
   const low = (a: number, b: number) => a - b
   const inView = (start: number, size: number, room: number, next: number[]) =>
@@ -301,6 +305,74 @@ function freeSpot(
         best = { x, y }
       }
     }
+  return best
+}
+
+/** The part of the title bar that can be seen, of the window where that's least */
+function leastSeen({ wins, order, canvas, scrolls, at }: Desk): number {
+  const up = order
+    .map((id) => wins[id] as Win)
+    .filter((win) => isUp(win) && !waits(win))
+    .map((win) => inCanvas(win, canvas, scrolls, at))
+  const seen = up.map((bar, i) => {
+    const above = up
+      .slice(i + 1)
+      .filter((o) => o.y < bar.y + BAR / 2 && bar.y + BAR / 2 < o.y + o.h)
+    const points = Array.from({ length: 100 }, (_, n) => (n + 0.5) / 100)
+    const free = points.filter((part) => {
+      const x = bar.x + part * bar.w
+      return !above.some((o) => o.x < x && x < o.x + o.w)
+    })
+    return free.length / points.length
+  })
+  return Math.min(1, ...seen)
+}
+
+/** Puts a window whose height is now known in a free spot, where there's room. */
+function inFreeSpot(desk: Desk, id: PanelId, height: number): Desk {
+  const { wins, canvas } = desk
+  const ids = Object.keys(wins)
+  const put = (to: Desk, one: PanelId, rect: Partial<Rect>): Desk => {
+    const win = to.wins[one] as Win
+    const next: Win = { ...win, fits: false, rect: { ...win.rect, ...rect } }
+    return { ...to, wins: { ...to.wins, [one]: next } }
+  }
+  const high = (one: PanelId, most: number) =>
+    Math.round(between(LOW, wins[one]?.auto ?? height, most))
+  // Low enough to leave room for the title bars of the others
+  const bars = BAR * (Object.values(wins).filter(isUp).length - 1)
+  const free = (to: Desk, one: PanelId) => {
+    const h = high(one, Math.max(MIN.h, canvas.h - 2 * GAP - bars))
+    const { w } = (to.wins[one] as Win).rect
+    return put(to, one, { h, ...freeSpot(to, one, { w, h }) })
+  }
+  const now = put(desk, id, {})
+  now.wins[id] = { ...(wins[id] as Win), auto: height }
+  const mine = ids.filter((one) => now.wins[one]?.auto !== undefined)
+  const ways = [
+    () => free(now, id),
+    // They come in any order. In their own, they may fit better.
+    () => {
+      const all = { ...now.wins }
+      for (const one of mine) all[one] = { ...(all[one] as Win), fits: 'new' }
+      return mine.reduce(free, { ...now, wins: all })
+    },
+    () =>
+      mine.reduce((to, one) => {
+        const rect = spot(ids.indexOf(one), wins[one]?.wide ?? 0, canvas)
+        const h = high(one, Math.max(MIN.h, canvas.h - GAP - rect.y))
+        const { x, y } = desk.at
+        return put(to, one, { ...rect, x: rect.x + x, y: rect.y + y, h })
+      }, now),
+  ]
+  let best = now
+  let most = -1
+  for (const way of ways) {
+    const next = way()
+    const seen = leastSeen(next)
+    if (seen >= 0.5) return next
+    if (seen > most) [best, most] = [next, seen]
+  }
   return best
 }
 
@@ -410,9 +482,10 @@ function changed(desk: Desk, action: Action): Desk {
           : 'Windows stay inside the canvas.',
       }
     case 'front':
-      return order.at(-1) === action.id
-        ? desk
-        : { ...desk, order: onTop(action.id) }
+      if (order.at(-1) === action.id && wins[action.id]?.auto === undefined)
+        return desk
+      // The person is using it now, so it mustn't jump away.
+      return set(action.id, { auto: undefined }, { order: onTop(action.id) })
     case 'open':
       return set(
         action.id,
@@ -434,7 +507,7 @@ function changed(desk: Desk, action: Action): Desk {
     case 'place':
       return set(
         action.id,
-        { place: action.place },
+        { place: action.place, auto: undefined },
         { said: `${wins[action.id]?.title} ${placed[action.place]}.` },
       )
     case 'every':
@@ -457,7 +530,7 @@ function changed(desk: Desk, action: Action): Desk {
               : null
       return set(
         id,
-        { rect, place: 'free', fits: false },
+        { rect, place: 'free', fits: false, auto: undefined },
         {
           offer,
           at,
@@ -495,6 +568,7 @@ function changed(desk: Desk, action: Action): Desk {
           ...(wins[id] as Win),
           rect: rects[i]!,
           fits: false,
+          auto: undefined,
           place: 'free',
         }
       })
@@ -512,6 +586,7 @@ function changed(desk: Desk, action: Action): Desk {
           ...win,
           rect: spot(n, win.wide, canvas),
           fits: 'new',
+          auto: undefined,
           place: 'free',
           open: true,
           minimized: false,
@@ -545,6 +620,7 @@ function changed(desk: Desk, action: Action): Desk {
       const w = between(MIN.w, wide, canvas.w - 2 * GAP)
       return set(action.id, {
         fits: 'again',
+        auto: undefined,
         place: 'free',
         rect: { ...rect, w },
       })
@@ -565,15 +641,7 @@ function changed(desk: Desk, action: Action): Desk {
           { fits: false, rect: all },
           { said: whereabouts(desk, { ...win, rect: all }) },
         )
-      if (desk.opens === 'free') {
-        // Low enough to leave room for the title bars of the others
-        const bars = BAR * (Object.values(wins).filter(isUp).length - 1)
-        const low = size(Math.max(MIN.h, canvas.h - 2 * GAP - bars))
-        return set(action.id, {
-          fits: false,
-          rect: { ...low, ...freeSpot(desk, action.id, low) },
-        })
-      }
+      if (desk.opens === 'free') return inFreeSpot(desk, action.id, h)
       // Not past the bottom: moved up to fit, it would cover the title bars of the others.
       const below = Math.max(MIN.h, canvas.h - GAP - win.rect.y)
       return set(action.id, { fits: false, rect: size(below) })
@@ -585,7 +653,12 @@ function changed(desk: Desk, action: Action): Desk {
       for (const [id, win] of Object.entries(wins)) {
         const saved = Object.hasOwn(layout.wins, id) && layout.wins[id]
         if (saved)
-          next[id] = { ...win, ...saved, fits: saved.fits ? 'new' : false }
+          next[id] = {
+            ...win,
+            ...saved,
+            fits: saved.fits ? 'new' : false,
+            auto: undefined,
+          }
       }
       // Only panels the page has. One that's new since then comes in front.
       const known = layout.order.filter((id) => Object.hasOwn(wins, id))

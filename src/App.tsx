@@ -42,11 +42,15 @@ type Page =
 const atMost = 50
 
 async function load(): Promise<Page> {
-  const id = linkedId(window.location.search)
+  const { search } = window.location
+  const id = linkedId(search)
   try {
     const [me, waiting, linked] = await Promise.all([
       getMe(),
-      getRequests('waiting', atMost),
+      // Only the page for approvals needs them here. The dashboard gets them by itself.
+      asksForCodes(search) || asksForAgents(search) || asksForDashboard(search)
+        ? { requests: [], hasMore: false }
+        : getRequests('waiting', atMost),
       id ? getRequest(id).catch(unlessMissing) : null,
     ])
     // The one the link asks for comes first, even if it's been answered.

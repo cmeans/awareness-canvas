@@ -78,8 +78,8 @@ export async function getMe(): Promise<Me> {
  */
 export async function isThere(): Promise<boolean> {
   try {
-    // Shorter than for other calls, as there's always a next try.
-    await call('/site/me', undefined, 10_000)
+    // As long as the change itself may take, or a slow server would never get one.
+    await call('/site/me')
     return true
   } catch (error) {
     return error instanceof Refused && error.code !== 'unavailable'

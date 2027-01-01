@@ -10,6 +10,7 @@ import {
   shown,
   type Win,
 } from './desk.ts'
+import { toLayout } from './layout.ts'
 
 const canvas = { w: 1000, h: 700 }
 const after = (desk: Desk, ...actions: Action[]) => actions.reduce(change, desk)
@@ -150,6 +151,126 @@ for (const order of ['abcd', 'dcba', 'bdac', 'cadb'])
       )
       expect(Math.min(...barsSeen(placed))).toBeGreaterThanOrEqual(50)
     })
+
+const orders = (ids: string[]): string[][] =>
+  ids.length < 2
+    ? [ids]
+    : ids.flatMap((id) =>
+        orders(ids.filter((other) => other !== id)).map((rest) => [
+          id,
+          ...rest,
+        ]),
+      )
+const four = (w: number, h: number) =>
+  after(
+    empty,
+    { do: 'canvas', size: { w, h } },
+    { do: 'opens', opens: 'free' },
+    ...[...'abcd'].map((id, i) => add(id, [480, 480, 560, 700][i])),
+  )
+
+test('shows every title bar, in whatever order the contents come', () => {
+  for (const [w, h] of [
+    [640, 400],
+    [800, 500],
+    [999, 560],
+    [1024, 600],
+    [1100, 660],
+    [1280, 650],
+    [1440, 800],
+    [1920, 980],
+  ] as const)
+    for (const high of [
+      [500, 500, 500, 500],
+      [379, 501, 566, 508],
+      [5000, 5000, 5000, 5000],
+    ])
+      for (const order of orders([...'abcd'])) {
+        const placed = after(
+          four(w, h),
+          ...order.map((id) => fit(id, high['abcd'.indexOf(id)])),
+        )
+        const what = `${w}×${h}, ${high.join()}, ${order.join('')}`
+        expect(Math.min(...barsSeen(placed)), what).toBeGreaterThanOrEqual(50)
+      }
+})
+
+test('two that fit side by side in a small canvas aren’t stacked', () => {
+  const two = after(
+    empty,
+    { do: 'canvas', size: { w: 999, h: 700 } },
+    { do: 'opens', opens: 'free' },
+    add('a', 480),
+    add('b', 480),
+    fit('b', 500),
+    fit('a', 500),
+  )
+  expect(overlaps(two)).toBe(0)
+})
+
+/** What the person can do with a window, after which the page leaves it where it is */
+const touches: Record<string, (desk: Desk, id: PanelId) => Action[]> = {
+  front: (_, id) => [{ do: 'front', id }],
+  drag: (desk, id) => [
+    {
+      do: 'drag',
+      id,
+      edges: '',
+      from: at(desk, id),
+      dx: 20,
+      dy: 30,
+      at: desk.at,
+    },
+  ],
+  place: (_, id) => [
+    { do: 'place', id, place: 'left' },
+    { do: 'place', id, place: 'free' },
+  ],
+  refit: (_, id) => [{ do: 'refit', id }, fit(id, 500)],
+  tidy: () => [{ do: 'tidy' }],
+  load: (desk) => [{ do: 'load', layout: toLayout(desk) }],
+}
+for (const [name, touch] of Object.entries(touches))
+  test(`one that comes late never moves a window after: ${name}`, () => {
+    for (const [w, h] of [
+      [1024, 600],
+      [1100, 660],
+      [1280, 650],
+    ] as const)
+      for (const [first, second, third, last] of orders([...'abcd']))
+        for (const id of [first, second, third] as string[]) {
+          const some = after(
+            four(w, h),
+            ...[first, second, third].map((each) => fit(each!, 500)),
+          )
+          const touched = after(some, ...touch(some, id))
+          const all = after(touched, fit(last!, 500))
+          expect(at(all, id), `${w}×${h} ${id}`).toEqual(at(touched, id))
+        }
+  })
+
+test('free spots are the same in a canvas that’s scrolled, only further down', () => {
+  for (const [w, h] of [
+    [1024, 600],
+    [1100, 660],
+    [1280, 650],
+  ] as const)
+    for (const order of orders([...'bcd'])) {
+      const [top, down] = [0, 2000].map((y) => {
+        const all = after(
+          four(w, h),
+          { do: 'scrolls', scrolls: true },
+          { do: 'scrolled', at: { x: 0, y } },
+          { do: 'place', id: 'a', place: 'right' },
+          fit('a', 500),
+          { do: 'front', id: 'a' },
+          ...order.map((id) => fit(id, 500)),
+        )
+        return order.map((id) => ({ ...at(all, id), y: at(all, id).y - y }))
+      })
+      expect(down, `${w}×${h} ${order.join()}`).toEqual(top)
+    }
+})
 
 test('one that couldn’t be loaded isn’t in the way', () => {
   const free = after(

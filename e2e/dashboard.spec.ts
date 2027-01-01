@@ -21,6 +21,25 @@ async function open(page: Page, scenario = 'one') {
 const saving = (page: Page) =>
   page.waitForRequest((request) => request.method() === 'PUT')
 
+/** How much of each title bar can be seen, in percent: the least of them */
+const leastSeen = (page: Page) =>
+  page.locator('[data-window]').evaluateAll((windows) =>
+    Math.min(
+      ...windows.map((one) => {
+        const { left, top, width: wide } = one.getBoundingClientRect()
+        const points = Array.from(
+          { length: 50 },
+          (_, n) => left + (wide * (n + 0.5)) / 50,
+        )
+        return (
+          points.filter((x) =>
+            one.contains(document.elementFromPoint(x, top + 22)),
+          ).length * 2
+        )
+      }),
+    ),
+  )
+
 const states: Record<string, (page: Page) => Promise<void>> = {
   dashboard: async (page) => {
     await open(page)
@@ -273,6 +292,23 @@ test('asks for nothing while nobody can see it', async ({ page }) => {
   page.on('request', (request) => asked.push(request.url()))
   await page.clock.runFor(10 * 60_000)
   expect(asked).toEqual([])
+})
+
+test('shows the other panels while the approvals can’t be loaded', async ({
+  page,
+}) => {
+  await page.goto('/site/fake?scenario=one')
+  let asked = 0
+  await page.route(/\/site\/requests/, (route) => {
+    asked += 1
+    return route.fulfill({ status: 502, body: 'Bad Gateway' })
+  })
+  await page.goto('/?dashboard')
+  await expect(panel(page, 'Reminders')).toContainText('4 shown')
+  await expect(
+    panel(page, 'Waiting approvals').getByRole('alert'),
+  ).toContainText('couldn’t be loaded')
+  expect(asked).toBe(1)
 })
 
 test('asks once for what failed, after a long time away', async ({ page }) => {
@@ -842,10 +878,10 @@ test.describe('windows', () => {
     await expect(page.locator('[data-window]')).toHaveCount(0)
     await page.mouse.up()
     await page.setViewportSize({ width: 1280, height: 720 })
-    await press(page, 'Close Alerts')
-    const all = saves(page)
-    await saving(page)
-    expect(all.at(-1)?.layout.wins).toMatchObject({ alerts: { open: false } })
+    // Not closing one: that ends a drag by itself.
+    const saved = saving(page)
+    await press(page, 'Tidy up')
+    await saved
   })
 
   test('in a free spot, they cover each other only where there’s no room', async ({
@@ -889,6 +925,8 @@ test.describe('windows', () => {
       page,
     }) => {
       for (const [width, height] of [
+        [800, 600],
+        [900, 650],
         [1024, 768],
         [1280, 720],
         [1440, 900],
@@ -898,25 +936,8 @@ test.describe('windows', () => {
         await open(page, scenario)
         await page.getByText('In a free spot').click()
         await press(page, 'Reset')
-        const least = () =>
-          page.locator('[data-window]').evaluateAll((windows) =>
-            Math.min(
-              ...windows.map((one) => {
-                const { left, top, width: wide } = one.getBoundingClientRect()
-                const points = Array.from(
-                  { length: 50 },
-                  (_, n) => left + (wide * (n + 0.5)) / 50,
-                )
-                return (
-                  points.filter((x) =>
-                    one.contains(document.elementFromPoint(x, top + 22)),
-                  ).length * 2
-                )
-              }),
-            ),
-          )
         await expect
-          .poll(least, { message: `${width}×${height}` })
+          .poll(() => leastSeen(page), { message: `${width}×${height}` })
           .toBeGreaterThanOrEqual(50)
       }
     })
@@ -935,5 +956,47 @@ test.describe('windows', () => {
     const saved = saving(page)
     await press(page, 'Tidy up')
     await saved
+  })
+
+  test('in free spots, every title bar can be seen when the lists come in another order', async ({
+    page,
+  }) => {
+    for (const [width, height] of [
+      [1100, 768],
+      [1280, 720],
+      [1440, 900],
+    ] as const) {
+      await page.setViewportSize({ width, height })
+      await open(page)
+      await page.getByText('In a free spot').click()
+      const lists = ['activity', 'reminders', 'alerts', 'requests']
+      const names = [
+        'Agent activity',
+        'Reminders',
+        'Alerts',
+        'Waiting approvals',
+      ]
+      const answers: (() => void)[] = []
+      const saved = saving(page)
+      await press(page, 'Reset')
+      await (await saved).response()
+      for (const list of lists) {
+        const held = new Promise<void>((resolve) => answers.push(resolve))
+        await page.route(new RegExp(`/site/${list}`), async (route) => {
+          await held
+          await route.fallback()
+        })
+      }
+      await page.goto('/?dashboard')
+      await press(page, 'Reset')
+      for (const [i, name] of names.entries()) {
+        answers[i]?.()
+        await expect(panel(page, name)).toContainText(/shown/)
+      }
+      await expect
+        .poll(() => leastSeen(page), { message: `${width}×${height}` })
+        .toBeGreaterThanOrEqual(50)
+      await page.unrouteAll({ behavior: 'ignoreErrors' })
+    }
   })
 })

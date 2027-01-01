@@ -3,7 +3,13 @@
 // The server goes away and comes back, as in a restart, against the fake server in fake/api.ts.
 
 import { AxeBuilder } from '@axe-core/playwright'
-import { expect, type Locator, type Page, test } from '@playwright/test'
+import {
+  expect,
+  type Locator,
+  type Page,
+  type Route,
+  test,
+} from '@playwright/test'
 
 const heading = (page: Page, name: string | RegExp) =>
   page.getByRole('heading', { name })
@@ -551,6 +557,45 @@ for (const [name, code] of [
     await expect(codeBox(second)).toBeFocused()
   })
 }
+
+for (const code of ['wrong_code', 'code_used'])
+  test(`a code that’s refused late (${code}) leaves the focus where someone types`, async ({
+    page,
+  }) => {
+    let answer = () => {}
+    let held = new Promise<void>((resolve) => (answer = resolve))
+    const refuse = async (route: Route) => {
+      await held
+      await route.fulfill({
+        status: 403,
+        json: { error: { code, message: 'No.', tries_left: 3 } },
+      })
+    }
+    const problem = page.getByRole('alert').filter({ hasText: /code/i })
+    await open(page, '/', 'several')
+    await page.route('**/approve', refuse)
+    const boxes = codeBox(page)
+    await boxes.first().fill('123456')
+    await boxes.first().press('Enter')
+    await boxes.nth(1).fill('123')
+    answer()
+    await expect(problem.first()).toBeVisible()
+    await expect(boxes.nth(1)).toBeFocused()
+
+    // And the same where an agent gets a key
+    held = new Promise<void>((resolve) => (answer = resolve))
+    await page.goto('/?agents')
+    await page.route(/\/site\/agents\/[^/]+\/keys/, refuse)
+    const card = await manage(page, 'dev-laptop')
+    await unfold(card, 'Make a new key')
+    await codeBox(card).fill('123456')
+    await codeBox(card).press('Enter')
+    const name = page.getByLabel('Name', { exact: true })
+    await name.fill('dev-web')
+    answer()
+    await expect(problem.first()).toBeVisible()
+    await expect(name).toBeFocused()
+  })
 
 test('asking for a new code leaves the focus where someone types', async ({
   page,
