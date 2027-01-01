@@ -249,25 +249,27 @@ for (const [name, touch] of Object.entries(touches))
         }
   })
 
-test('what fills a half hides title bars also when the canvas is scrolled', () => {
-  for (const order of orders([...'bcd'])) {
-    const scrolled = after(
-      four(1280, 650),
-      { do: 'scrolls', scrolls: true },
-      { do: 'scrolled', at: { x: 0, y: 2000 } },
-      { do: 'place', id: 'a', place: 'right' },
-      fit('a', 500),
-      { do: 'front', id: 'a' },
-    )
-    const all = after(scrolled, ...order.map((id) => fit(id, 400)))
-    // Like with no scrolling, and all of them in view
-    for (const id of order) {
-      const { x, y } = at(all, id)
-      expect(y, order.join()).toBeGreaterThanOrEqual(2000)
-      // The left end of its title bar isn't under the half that's taken.
-      expect(x, order.join()).toBeLessThan(640)
+test('free spots are the same in a canvas that’s scrolled, only further down', () => {
+  for (const [w, h] of [
+    [1024, 600],
+    [1100, 660],
+    [1280, 650],
+  ] as const)
+    for (const order of orders([...'bcd'])) {
+      const [top, down] = [0, 2000].map((y) => {
+        const all = after(
+          four(w, h),
+          { do: 'scrolls', scrolls: true },
+          { do: 'scrolled', at: { x: 0, y } },
+          { do: 'place', id: 'a', place: 'right' },
+          fit('a', 500),
+          { do: 'front', id: 'a' },
+          ...order.map((id) => fit(id, 500)),
+        )
+        return order.map((id) => ({ ...at(all, id), y: at(all, id).y - y }))
+      })
+      expect(down, `${w}×${h} ${order.join()}`).toEqual(top)
     }
-  }
 })
 
 test('one that couldn’t be loaded isn’t in the way', () => {
