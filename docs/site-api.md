@@ -143,6 +143,25 @@ Ordinary links and form posts, not calls from a script:
 - A sign-in lasts 7 days.
 - When signing in goes wrong, the server shows a small page of its own, with a link to try again.
 
+## The dashboard (agreed, not built yet)
+
+Agreed between the Dev sessions on 2027-01-01. The server doesn't have these calls yet: `GET /site/me` will say `"dashboard": true` once it does.
+
+| Call | Reply |
+|---|---|
+| `GET /site/alerts` | A list: active alerts, newest first |
+| `GET /site/reminders?state=pending` | A list: the soonest due first, those without a time last. Without `state`, every open one: pending, fired, active and snoozed |
+| `GET /site/activity` | `{"entries": [...], "has_more": false}`, newest first. Changes and actions, and reads too with `?reads=true` |
+| `GET /site/layout` | `{"version": "...", "layout": {...}}`, or both null if there's none |
+| `PUT /site/layout` with the version it had and the new layout | The same, as it is now |
+
+- Alerts and reminders take `limit` (at most 100) and `offset`, and say how many there are in all: `{"entries": [...], "has_more": false, "total": 212}`. Activity has no `total`, and takes `before` with the cursor from the last reply instead of `offset`.
+- Reading through these calls isn't logged as reading the entries.
+- An alert has `id`, `source`, `level`, `message`, `created`, `updated` and `suppressed`.
+- A reminder has `id`, `goal`, `state`, `urgency`, `due` (or null), `source`, `tags`, `created`, `updated`, `created_by` and `updated_by`, like `requested_by` above. One that's past due can still be `pending`, so the page goes by the time.
+- An activity has `time`, `by` (from the sign-in, or null), `action` (`read`, `created`, `updated`, `deleted`, `restored`, `purged` or `acted`), `detail` (the agent's own words, for `acted`), `tool` (for reads) and `entry`: its `id`, `type` and text, without the text if it's in the trash, and null if it's gone. Reads from before the server had these calls have no `by`.
+- Layouts are Awareness records of the person. They hold places, sizes and settings, at most 32 KiB, and never bring in a panel that the person didn't accept. The page saves a few seconds after the last change. If another device saved since, `PUT` gets a 409 `layout_changed` with the `version` and `layout` as they are now.
+
 ## Errors
 
 A 4xx or 5xx status, with:
