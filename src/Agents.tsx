@@ -476,7 +476,7 @@ function Back() {
 }
 
 const cell = 'px-3 py-3 first:pl-4 last:pr-4 sm:first:pl-5 sm:last:pr-5'
-/** Left out where it's too narrow, as on a phone held upright: it's below the name there, or with the keys and settings. */
+/** Left out where it's too narrow, as on a phone held upright: it's below the name there, or with the keys and settings, except the number of working keys. */
 const midCell = `${cell} max-[45rem]:hidden`
 /** Left out where it's too narrow: it's below the key there. */
 const keyCell = 'pr-4 font-medium max-[45rem]:hidden [td]:font-normal'
@@ -612,7 +612,11 @@ function AgentRow({
           </h3>
           <div className="text-sm text-quiet min-[45rem]:hidden">
             <p>{kind}</p>
-            <p>{last === undefined ? 'Never active' : when(last)}</p>
+            <p>
+              {last === undefined
+                ? 'Never active'
+                : `Last active ${when(last)}`}
+            </p>
           </div>
         </th>
         <td className={`${midCell} whitespace-nowrap`}>{kind}</td>
@@ -851,7 +855,7 @@ function AgentRow({
                   {working.map((key) => (
                     <tbody key={key.id}>
                       <tr className="*:border-t *:border-line">
-                        <td>
+                        <td className="pr-4">
                           <span className="font-mono text-[0.9em]">
                             {key.id}
                           </span>
@@ -861,6 +865,7 @@ function AgentRow({
                                 ? 'Never used'
                                 : `Last used ${when(key.lastUsed)}`}
                             </p>
+                            <p>Made {when(key.created)}</p>
                             <p>Ends {when(key.expires)}</p>
                           </div>
                         </td>

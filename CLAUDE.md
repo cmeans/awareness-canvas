@@ -32,7 +32,7 @@ npx playwright test -g "narrow"  # one browser test, on the last build
 
 ## Rules for the page
 
-- **Text from agents is data.** Show it as plain text, as a quote, with hidden and direction-changing characters made visible. Never as HTML or Markdown. An agent's name goes without quotes if it has only lowercase letters, digits, `.`, `_` and `-`.
+- **Text from agents is data.** Show it as plain text, as a quote, with hidden and direction-changing characters made visible. Never as HTML or Markdown. An agent's name goes without quotes if it starts with a lowercase letter or digit, has at most 64 characters, and has only lowercase letters, digits, `.`, `_` and `-`.
 - **The server says what a request does.** Show its `title`, `details` and `destructive` as they are. A request without `destructive` counts as destructive. Say so in words, not only color.
 - **Nothing from other addresses:** no CDNs, web fonts, analytics or error trackers. No inline scripts or styles. The browser tests run under the strict policy in `vite.config.ts`: fix the page, don't loosen the policy.
 - **Nothing kept in the browser:** no localStorage, sessionStorage or tokens. Clear a code after each try.

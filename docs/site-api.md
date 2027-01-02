@@ -65,7 +65,7 @@ A request:
 
 - `state` is `waiting`, `approved`, `declined`, `canceled` or `expired`.
 - `title`, `details` and `destructive` are the server's own, and the page shows them as they are. A request without `destructive` is shown as destructive.
-- `requested_by` is the agent that asked, and `decided_by` is whoever answered: the person on this page, an agent that canceled, or the server itself. Either can be null: the page says "Not known". An `id` in them can be a name an agent chose, so it's shown as plain text, with hidden characters made visible, and as a quote unless it has only lowercase letters, digits, `.`, `_` and `-`.
+- `requested_by` is the agent that asked, and `decided_by` is whoever answered: the person on this page, an agent that canceled, or the server itself. Either can be null: the page says "Not known". An `id` in them can be a name an agent chose, so it's shown as plain text, with hidden characters made visible, and as a quote unless it has 1 to 64 lowercase letters, digits, `.`, `_` or `-`, starting with a letter or digit.
 - `basis` says where that `id` comes from: `key` (a registered agent's name), `oauth-client` (an app's id at the sign-in provider, often unreadable), `server`, or `site`. `{"id": "site", "basis": "site"}` is an answer given on this page, shown as "You, on this site". One the page doesn't know is shown like the first three.
 - The entries a request is about, and how to undo it, come with safe deletion. Lists will leave the entries out; `GET /site/requests/{id}` will have them.
 

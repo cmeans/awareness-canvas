@@ -668,6 +668,9 @@ test('the table: what it shows, on a phone less', async ({ page }) => {
   await expect(columns).toHaveText(['Agent', 'On', 'Actions'])
   await expect(row(page, 'old-website')).toContainText('Service')
   await expect(row(page, 'nightly-backup')).toContainText('Never active')
+  await expect(row(page, 'dev-laptop')).toContainText(
+    /Last active (today|yesterday) at/,
+  )
 })
 
 test('“Manage” shows an agent’s keys and settings, and hides them again', async ({
@@ -725,7 +728,16 @@ test('the keys of an agent, on a phone with less beside them', async ({
   await page.setViewportSize({ width: 360, height: 740 })
   await expect(columns).toHaveText(['Key', 'Actions'])
   await expect(card.getByText('Never used')).toBeVisible()
+  // Tells a new key that nobody has seen from an older one
+  await expect(card.getByText(/^Made /)).toHaveCount(2)
   await expect(card.getByText(/^Ends /)).toHaveCount(2)
+  for (const width of [720, 760]) {
+    await page.setViewportSize({ width, height: 400 })
+    const id = card.getByText(/^0+\d+$/).first()
+    const next = card.getByText(/^(today|yesterday) at/).first()
+    const [left, right] = [await id.boundingBox(), await next.boundingBox()]
+    expect(right!.x - (left!.x + left!.width)).toBeGreaterThanOrEqual(12)
+  }
 })
 
 test('one agent without counts among others', async ({ page }) => {
