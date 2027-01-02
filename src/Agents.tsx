@@ -18,6 +18,7 @@ import {
   makeKey,
   type Me,
   NoAnswer,
+  NotOffered,
   Refused,
   turnOff,
   turnOn,
@@ -503,12 +504,23 @@ function AgentRow({
     },
   }
 
-  /** What went wrong is said in there, and it may have been hidden meanwhile. */
-  const shown = async (run: () => Promise<void>) => {
+  const formId = (name: string) => `${id}-${name}`
+  /** What went wrong is mostly said in the form, and it may have been folded away meanwhile. */
+  const shown = async (name: string, run: () => Promise<void>) => {
     try {
       await run()
     } catch (error) {
       onOpen(true)
+      const details = document.getElementById(formId(name))
+      // Whether there's a new key is said above, and what to do before making another.
+      const saidAbove =
+        name === 'make' && isUnsure(error) && !(error instanceof NotOffered)
+      if (details instanceof HTMLDetailsElement && !saidAbove) {
+        const unfold = () => (details.open = true)
+        // Once it's open, the field for the code takes the focus. It mustn't from elsewhere.
+        if (mayTakeFocus(details)) unfold()
+        else requestAnimationFrame(unfold)
+      }
       throw error
     }
   }
@@ -613,7 +625,7 @@ function AgentRow({
                     <p className="text-sm text-quiet">
                       Made {when(key.created)}. Ends {when(key.expires)}.
                     </p>
-                    <details>
+                    <details id={formId(key.id)}>
                       <summary className={`${link} py-1`}>
                         Cancel key <span className="sr-only">{key.id}</span>
                       </summary>
@@ -626,7 +638,7 @@ function AgentRow({
                         action="Cancel this key"
                         destructive
                         onRun={() =>
-                          shown(async () => {
+                          shown(key.id, async () => {
                             const after = await cancelKey(key.id)
                             onChange((now) => ({
                               ...now,
@@ -662,7 +674,7 @@ function AgentRow({
 
               <div className="mt-3 border-t border-line pt-3">
                 {off ? (
-                  <CodeDetails key="on" summary="Turn on">
+                  <CodeDetails key="on" id={formId('on')} summary="Turn on">
                     {withCode(
                       <>
                         <p className="mt-1 mb-3">
@@ -673,7 +685,7 @@ function AgentRow({
                           {...codeForm}
                           action="Turn it on"
                           onSubmit={(code) =>
-                            shown(async () => {
+                            shown('on', async () => {
                               const after = await turnOn(agent.id, code)
                               onChange(() => after)
                               onNews('It’s on.')
@@ -686,13 +698,17 @@ function AgentRow({
                   </CodeDetails>
                 ) : (
                   <>
-                    <CodeDetails key="make" summary="Make a new key">
+                    <CodeDetails
+                      key="make"
+                      id={formId('make')}
+                      summary="Make a new key"
+                    >
                       {withCode(
                         <CodeForm
                           {...codeForm}
                           action="Make the key"
                           onSubmit={(code) =>
-                            shown(async () => {
+                            shown('make', async () => {
                               try {
                                 const { key, entry } = await makeKey(
                                   agent.id,
@@ -739,7 +755,7 @@ function AgentRow({
                         </CodeForm>,
                       )}
                     </CodeDetails>
-                    <details key="off">
+                    <details key="off" id={formId('off')}>
                       <summary className={`${link} py-1`}>Turn off</summary>
                       <p className="mt-1">
                         All its keys stop working at once. You can turn it on
@@ -749,7 +765,7 @@ function AgentRow({
                         shared={shared}
                         action="Turn it off"
                         onRun={() =>
-                          shown(async () => {
+                          shown('off', async () => {
                             const after = await turnOff(agent.id)
                             onChange(() => after)
                             onNews('It’s off.')
@@ -773,14 +789,16 @@ const field =
 
 /** Something that takes a code. Opening it puts the keyboard in the field for the code. */
 function CodeDetails({
+  id,
   summary,
   children,
 }: {
+  id: string
   summary: string
   children: ReactNode
 }) {
   return (
-    <details>
+    <details id={id}>
       <summary
         className={`${link} py-1`}
         onClick={(event) => {

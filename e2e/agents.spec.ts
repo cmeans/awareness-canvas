@@ -3,7 +3,13 @@
 // Agents and their keys, against the fake server in fake/api.ts.
 
 import { AxeBuilder } from '@axe-core/playwright'
-import { expect, type Locator, type Page, test } from '@playwright/test'
+import {
+  expect,
+  type Locator,
+  type Page,
+  type Route,
+  test,
+} from '@playwright/test'
 
 const heading = (page: Page, name: string | RegExp) =>
   page.getByRole('heading', { name })
@@ -705,34 +711,95 @@ const failures: [string, string, string, string, string][] = [
   ['making a key', 'dev-laptop', 'Make a new key', 'Make the key', '/keys'],
 ]
 for (const [what, name, summary, action, address] of failures)
-  test(`${what} fails after its settings were hidden: they show again`, async ({
-    page,
-  }) => {
-    await open(page)
-    let release = () => {}
-    const held = new Promise<void>((resolve) => (release = resolve))
-    await page.route(`**${address}`, async (route) => {
-      await held
-      await route.fulfill({
-        status: 403,
-        json: { error: { code: 'wrong_code', message: 'It failed.' } },
+  for (const hidden of ['its settings were', 'its form was'])
+    test(`${what} fails after ${hidden} folded away: it shows again`, async ({
+      page,
+    }) => {
+      await open(page)
+      let release = () => {}
+      const held = new Promise<void>((resolve) => (release = resolve))
+      await page.route(`**${address}`, async (route) => {
+        await held
+        await route.fulfill({
+          status: 403,
+          json: { error: { code: 'wrong_code', message: 'It failed.' } },
+        })
       })
+      const card = await manage(page, name)
+      await unfold(card, summary)
+      const code = card.getByLabel('Code from your authenticator app')
+      const withCode = await code.isVisible()
+      if (withCode) await code.fill('000000')
+      const sent = page.waitForRequest(`**${address}`)
+      await card.getByRole('button', { name: action }).first().click()
+      await sent
+      if (hidden === 'its form was') {
+        await unfold(card, summary)
+        await expect(
+          card.getByRole('button', {
+            name: /^(One moment|Cancel this|Turn it)/,
+          }),
+        ).toHaveCount(0)
+      } else {
+        await page.getByRole('button', { name: `Manage “${name}”` }).click()
+        await expect(card).toHaveCount(0)
+      }
+      const other = page.getByLabel('Name', { exact: true })
+      await other.fill('dev-')
+      release()
+      await expect(
+        card.getByRole('alert').filter({ hasText: /failed|code/ }),
+      ).toBeVisible()
+      await expect(other).toBeFocused()
     })
-    const card = await manage(page, name)
-    await unfold(card, summary)
-    const code = card.getByLabel('Code from your authenticator app')
-    const withCode = await code.isVisible()
-    if (withCode) await code.fill('000000')
-    const sent = page.waitForRequest(`**${address}`)
-    await card.getByRole('button', { name: action }).first().click()
-    await sent
-    await page.getByRole('button', { name: `Manage “${name}”` }).click()
-    await expect(card).toHaveCount(0)
-    const other = page.getByLabel('Name', { exact: true })
-    await other.fill('dev-')
-    release()
-    await expect(
-      card.getByRole('alert').filter({ hasText: /failed|code/ }),
-    ).toBeVisible()
-    await expect(other).toBeFocused()
+
+/** Makes a key, folds the form away while it's sent, and gives what lets the answer come. */
+async function foldWhileSending(page: Page, answer: (route: Route) => unknown) {
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/keys', async (route) => {
+    await held
+    await answer(route)
   })
+  const sent = page.waitForRequest('**/keys')
+  await makeKey(page, 'dev-laptop', '000000')
+  await sent
+  const card = agent(page, 'dev-laptop')
+  await unfold(card, 'Make a new key')
+  const code = card.getByLabel('Code from your authenticator app')
+  await expect(code).toBeHidden()
+  return { card, code, release }
+}
+
+test('a form that shows again takes the focus only from its own parts', async ({
+  page,
+}) => {
+  for (const where of ['Turn off', 'Manage', 'Make a new key']) {
+    await open(page)
+    const { card, code, release } = await foldWhileSending(page, (route) =>
+      route.fallback(),
+    )
+    const on =
+      where === 'Manage'
+        ? page.getByRole('button', { name: 'Manage “nightly-backup”' })
+        : card.locator('summary').filter({ hasText: where })
+    await on.focus()
+    release()
+    await expect(card.getByRole('alert')).toContainText('code')
+    await expect(code).toBeVisible()
+    await expect(where === 'Make a new key' ? code : on).toBeFocused()
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+  }
+})
+
+test('no clear answer about a new key: the form for another stays folded', async ({
+  page,
+}) => {
+  await open(page)
+  const { card, code, release } = await foldWhileSending(page, (route) =>
+    route.abort(),
+  )
+  release()
+  await expect(card).toContainText('nobody has seen it: cancel it')
+  await expect(code).toBeHidden()
+})

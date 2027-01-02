@@ -999,4 +999,79 @@ test.describe('windows', () => {
       await page.unrouteAll({ behavior: 'ignoreErrors' })
     }
   })
+
+  for (const how of ['clicked', 'dragged, and the drag is taken back'])
+    test(`in free spots, one that’s ${how} while it loads stays there`, async ({
+      page,
+    }) => {
+      await open(page)
+      await page.getByText('In a free spot').click()
+      const saved = saving(page)
+      await press(page, 'Reset')
+      await (await saved).response()
+      let answer = () => {}
+      const held = new Promise<void>((resolve) => (answer = resolve))
+      await page.route(/\/site\/activity/, async (route) => {
+        await held
+        await route.fallback()
+      })
+      await page.goto('/?dashboard')
+      // The others have their places, and this one is in front.
+      await press(page, 'Reset')
+      await expect(panel(page, 'Alerts')).toContainText(/shown/)
+      await expect(panel(page, 'Agent activity')).toContainText('Loading…')
+      const was = await box(page, 'activity')
+      await page.mouse.move(was.x + 150, was.y + 20)
+      await page.mouse.down()
+      if (how !== 'clicked') {
+        await page.mouse.move(was.x + 250, was.y + 60, { steps: 4 })
+        await page.keyboard.press('Escape')
+      }
+      await page.mouse.up()
+      answer()
+      await expect(panel(page, 'Agent activity')).toContainText(/shown/)
+      const now = await box(page, 'activity')
+      expect({ x: now.x, y: now.y }).toEqual({ x: was.x, y: was.y })
+    })
+
+  test('in free spots, one that’s opened before it ever loaded gets a free spot', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 2560, height: 1440 })
+    await open(page)
+    await page.getByText('In a free spot').click()
+    const reset = saving(page)
+    await press(page, 'Reset')
+    await (await reset).response()
+    // Closed before its list came
+    await page.route(/\/site\/activity/, () => {})
+    await page.goto('/?dashboard')
+    await press(page, 'Reset')
+    const closed = saving(page)
+    await press(page, 'Close Agent activity')
+    await (await closed).response()
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+    await page.goto('/?dashboard')
+    await expect(panel(page, 'Alerts')).toContainText(/shown/)
+    let answer = () => {}
+    const held = new Promise<void>((resolve) => (answer = resolve))
+    await page.route(/\/site\/activity/, async (route) => {
+      await held
+      await route.fallback()
+    })
+    await press(page, 'Open Agent activity')
+    await expect(page.locator('[data-window=activity]')).toBeFocused()
+    answer()
+    await expect(panel(page, 'Agent activity')).toContainText(/shown/)
+    const mine = await box(page, 'activity')
+    for (const id of ['approvals', 'alerts', 'reminders']) {
+      const other = await box(page, id)
+      const apart =
+        mine.x >= other.x + other.width ||
+        other.x >= mine.x + mine.width ||
+        mine.y >= other.y + other.height ||
+        other.y >= mine.y + mine.height
+      expect(apart, id).toBe(true)
+    }
+  })
 })
