@@ -15,25 +15,39 @@ const heading = (page: Page, name: string | RegExp) =>
   page.getByRole('heading', { name })
 /** An agent's keys and settings, which "Manage" shows below its row */
 const agent = (page: Page, name: string) =>
-  page.getByRole('region', { name: `“${name}”` })
+  page.getByRole('region', { name, exact: true })
 const row = (page: Page, name: string) =>
-  page.getByRole('row', { name: `“${name}”` })
+  page.getByRole('row', { name: new RegExp(`^${name} `) })
 /** Opens them, if they aren't yet. */
 async function manage(page: Page, name: string) {
-  const button = page.getByRole('button', { name: `Manage “${name}”` })
+  const button = page.getByRole('button', { name: `Manage ${name}` })
   if ((await button.getAttribute('aria-expanded')) === 'false')
     await button.click()
   return agent(page, name)
 }
 const press = (within: Page | Locator, name: string) =>
   within.getByRole('button', { name, exact: true }).click()
-const unfold = (within: Locator, name: string | RegExp) =>
-  within.locator('summary').filter({ hasText: name }).first().click()
+/** Opens a form with its button, or folds it with its title. */
+async function unfold(within: Locator, name: string) {
+  const title = within.locator('summary').filter({ hasText: name }).first()
+  const page = within.page()
+  const id = await within.getAttribute('aria-labelledby')
+  if (id === null || name === 'Earlier keys' || (await title.isVisible()))
+    return title.click()
+  if (name === 'Cancel key')
+    return within.getByRole('button', { name }).first().click()
+  const agentName = await page.locator(`[id="${id}"]`).innerText()
+  await (
+    name === 'Make a new key'
+      ? page.getByRole('button', { name: `New key for ${agentName}` })
+      : page.getByRole('checkbox', { name: `${agentName} is on` })
+  ).click()
+}
 
 async function open(page: Page, scenario = 'one') {
   await page.goto(`/site/fake?scenario=${scenario}`)
   await page.goto('/?agents')
-  await expect(heading(page, 'Agents and their keys')).toBeVisible()
+  await expect(heading(page, 'Agent registration and keys')).toBeVisible()
 }
 
 async function makeKey(page: Page, name: string, code = '123456') {
@@ -48,17 +62,22 @@ async function add(page: Page, name: string) {
   await press(page, 'Add')
 }
 
+/** The checkbox in an agent's row */
+const isOn = (page: Page, name: string) =>
+  page.getByRole('checkbox', { name: `${name} is on`, exact: true })
+
 const states: Record<string, (page: Page) => Promise<void>> = {
   agents: async (page) => {
     await open(page)
     await expect(row(page, 'dev-laptop')).toContainText('AI agent')
     await expect(row(page, 'nightly-backup')).toContainText('Never')
-    await expect(row(page, 'old-website')).toContainText('Turned off')
+    await expect(row(page, 'old-website')).toBeVisible()
+    await expect(isOn(page, 'old-website')).not.toBeChecked()
     // Nothing is open at first.
     await expect(page.getByRole('region')).toHaveCount(0)
     // Also on a phone, where the table leaves it out
     await expect(await manage(page, 'dev-laptop')).toContainText(
-      'Entries in the last 30 days: 12 added, 3 changed, 1 deleted.',
+      'Entries in the last 30 days: 12 new, 3 changed, 1 deleted.',
     )
   },
   'everything unfolded': async (page) => {
@@ -66,13 +85,16 @@ const states: Record<string, (page: Page) => Promise<void>> = {
     await expect(row(page, 'dev-laptop')).toBeVisible()
     for (const name of ['dev-laptop', 'nightly-backup', 'old-website'])
       await manage(page, name)
-    for (const one of await page.locator('summary').all()) await one.click()
+    const openers = '[title="New key"], [title^="Turn o"], [title="Cancel key"]'
+    for (const one of await page.locator(openers).all()) await one.click()
+    for (const one of await page.getByText(/^(How keys|Earlier keys)/).all())
+      await one.click()
     await expect(page.getByText('Earlier keys (2)')).toBeVisible()
     const laptop = await manage(page, 'dev-laptop')
     await expect(laptop.getByText(/: canceled /)).toHaveCount(1)
     await expect(laptop.getByText(/: ended /)).toHaveCount(1)
     // The newest use of any key, not the oldest
-    await expect(laptop).toContainText(/Last active (today|yesterday)/)
+    await expect(row(page, 'dev-laptop')).toContainText(/(today|yesterday) at/)
   },
   'no agents': async (page) => {
     await open(page, 'no-agents')
@@ -84,15 +106,17 @@ const states: Record<string, (page: Page) => Promise<void>> = {
   'odd names': async (page) => {
     await open(page, 'odd-agents')
     await expect(page.getByRole('rowheader').first()).toContainText('[U+202E]')
-    await expect(row(page, '<b>bold</b>')).toBeVisible()
+    await expect(row(page, '“<b>bold</b>”')).toBeVisible()
     await expect(page.getByText('in the last 30 days')).toHaveCount(0)
     await expect(page.getByRole('columnheader')).toHaveCount(
-      page.viewportSize()!.width < 640 ? 3 : 4,
+      page.viewportSize()!.width < 640 ? 3 : 6,
     )
   },
   'an older server': async (page) => {
     await open(page, 'older-server')
-    await expect(page.getByText('can’t show them here yet')).toBeVisible()
+    await expect(
+      page.getByText('can’t show your agents here yet'),
+    ).toBeVisible()
   },
   'codes not set up': async (page) => {
     await open(page, 'no-codes')
@@ -155,17 +179,18 @@ test('the main page links here, unless the server is too old', async ({
   page,
 }) => {
   await page.goto('/site/fake?scenario=one')
-  await page.getByRole('link', { name: 'Agents and their keys' }).click()
+  await page.getByRole('link', { name: 'Agent registration and keys' }).click()
   await expect(row(page, 'dev-laptop')).toBeVisible()
   await page.goto('/site/fake?scenario=older-server')
   await expect(page.getByRole('link', { name: 'Codes and' })).toBeVisible()
   await expect(
-    page.getByRole('link', { name: 'Agents and their keys' }),
+    page.getByRole('link', { name: 'Agent registration and keys' }),
   ).toHaveCount(0)
 })
 
 test('adding an agent and making its first key', async ({ page }) => {
   await open(page)
+  await page.getByText('How keys work').click()
   // Never that Claude Code needs no key: its agents would then share one identity.
   await expect(page.getByText('Give each agent its own key.')).toBeVisible()
   await expect(page.getByText('several Claude Code agents')).toBeVisible()
@@ -175,7 +200,7 @@ test('adding an agent and making its first key', async ({ page }) => {
     page.getByText('https://awareness.example/mcp', { exact: true }),
   ).toBeVisible()
   await add(page, 'dev-website')
-  await expect(heading(page, '“dev-website”')).toBeFocused()
+  await expect(heading(page, 'dev-website')).toBeFocused()
   await expect(agent(page, 'dev-website')).toContainText('Now make a key')
   // By name, as the server sends them
   await expect(page.getByRole('rowheader')).toHaveCount(4)
@@ -189,14 +214,16 @@ test('adding an agent and making its first key', async ({ page }) => {
   await press(card, 'Make the key')
   expect((await asked).postDataJSON()).toEqual({ days: 365, code: '123456' })
 
-  await expect(heading(page, 'The new key for “dev-website”')).toBeFocused()
+  await expect(heading(page, 'The new key for dev-website')).toBeFocused()
   const key = (await page.getByText(/^awareness_/).textContent())!.trim()
   await expect(
     page.getByText('https://awareness.example/mcp', { exact: true }),
   ).toBeVisible()
   await press(page, 'Done')
-  await expect(heading(page, 'Agents and their keys')).toBeFocused()
-  await expect(agent(page, 'dev-website').getByRole('listitem')).toHaveCount(1)
+  await expect(heading(page, 'Agent registration and keys')).toBeFocused()
+  await expect(
+    agent(page, 'dev-website').getByRole('button', { name: /^Cancel key/ }),
+  ).toHaveCount(1)
   // Shown only once, and kept nowhere
   expect(await page.content()).not.toContain(key)
   expect((await page.context().storageState()).origins).toEqual([])
@@ -216,6 +243,7 @@ test('the key and the address can be copied', async ({ page }) => {
   const copied = () =>
     page.evaluate(() => document.documentElement.dataset.copied)
   await open(page)
+  await page.getByText('How keys work').click()
   await press(page, 'Copy address')
   await expect(page.getByText('Copied', { exact: true })).toBeVisible()
   expect(await copied()).toBe('https://awareness.example/mcp')
@@ -240,7 +268,7 @@ test('canceling a key moves it to the earlier ones', async ({ page }) => {
   await expect(card.getByText('This can’t be undone').first()).toBeVisible()
   await press(card, 'Cancel this key')
   await expect(card.getByText('The key is canceled.')).toBeVisible()
-  await expect(heading(page, '“dev-laptop”')).toBeFocused()
+  await expect(heading(page, 'dev-laptop')).toBeFocused()
   await expect(card.getByText('Earlier keys (3)')).toBeVisible()
   await unfold(card, 'Earlier keys')
   await expect(card.getByText(/canceled today/)).toBeVisible()
@@ -269,8 +297,10 @@ test('turning an agent off needs no code, and on again needs one', async ({
   await unfold(card, 'Turn off')
   await press(card, 'Turn it off')
   await expect(card).toContainText('none of its keys work')
-  await expect(heading(page, '“dev-laptop”')).toBeFocused()
-  await expect(card.getByText('Make a new key')).toHaveCount(0)
+  await expect(heading(page, 'dev-laptop')).toBeFocused()
+  await expect(
+    page.getByRole('button', { name: 'New key for dev-laptop' }),
+  ).toHaveCount(0)
 
   await unfold(card, 'Turn on')
   await press(card, 'Turn it on')
@@ -298,7 +328,7 @@ test('turned off somewhere else while making a key', async ({ page }) => {
   await makeKey(page, 'dev-laptop')
   const card = await manage(page, 'dev-laptop')
   await expect(card).toContainText('turned off meanwhile, so no key was made')
-  await expect(card.getByText('Turn on', { exact: true })).toBeVisible()
+  await expect(isOn(page, 'dev-laptop')).not.toBeChecked()
 })
 
 test('the answer about a new key gets lost', async ({ page }) => {
@@ -306,7 +336,7 @@ test('the answer about a new key gets lost', async ({ page }) => {
   await makeKey(page, 'nightly-backup')
   const card = await manage(page, 'nightly-backup')
   await expect(card).toContainText('nobody has seen it: cancel it')
-  await expect(card.getByRole('listitem')).toHaveCount(1)
+  await expect(card.getByRole('button', { name: /^Cancel key/ })).toHaveCount(1)
 })
 
 test('other answers get lost', async ({ page }) => {
@@ -364,7 +394,7 @@ test('a new key is in the list even if the list can’t be loaded again', async 
   await loseList(page)
   await press(page, 'Done')
   const card = await manage(page, 'nightly-backup')
-  await expect(card.getByRole('listitem')).toHaveCount(1)
+  await expect(card.getByRole('button', { name: /^Cancel key/ })).toHaveCount(1)
   await expect(card.getByText('No working keys.')).toHaveCount(0)
 })
 
@@ -430,7 +460,7 @@ test('five wrong codes: the keyboard stays with the agent', async ({
       i < 4 ? `${4 - i} ${i === 3 ? 'try' : 'tries'} left` : 'too many wrong',
     )
   }
-  await expect(heading(page, '“nightly-backup”')).toBeFocused()
+  await expect(heading(page, 'nightly-backup')).toBeFocused()
 })
 
 test('a name that’s too long is refused, not cut', async ({ page }) => {
@@ -603,37 +633,51 @@ test('the form for a new agent is above the table', async ({ page }) => {
 test('the table: what it shows, on a phone less', async ({ page }) => {
   await open(page)
   const columns = page.getByRole('columnheader')
-  await page.setViewportSize({ width: 1000, height: 800 })
+  await page.setViewportSize({ width: 1100, height: 800 })
   await expect(columns).toHaveText([
     'Agent',
+    'Type',
+    'On',
     'Last active',
-    'Entries, last 30 days',
+    /^Entries, last 30 days:\s*new \/ changed \/ deleted$/,
     'Working keys',
-    'Keys and settings',
+    'Actions',
   ])
   const laptop = row(page, 'dev-laptop').getByRole('cell')
-  await expect(laptop.nth(0)).toContainText(/^(today|yesterday) at/)
-  await expect(laptop.nth(1)).toHaveText('12 added, 3 changed, 1 deleted')
-  await expect(laptop.nth(2)).toHaveText('2')
+  await expect(laptop.nth(0)).toHaveText('AI agent')
+  await expect(isOn(page, 'dev-laptop')).toBeChecked()
+  await expect(laptop.nth(2)).toContainText(/^(today|yesterday) at/)
+  await expect(laptop.nth(3)).toHaveText('12 / 3 / 1')
+  await expect(laptop.nth(4)).toHaveText('2')
   expect((await page.getByRole('table').boundingBox())!.width).toBeGreaterThan(
     800,
   )
   await expect(heading(page, 'Your agents')).toBeVisible()
   // Its keys don't work while it's off.
-  await expect(row(page, 'old-website')).toContainText('None while it’s off')
+  const website = row(page, 'old-website').getByRole('cell')
+  await expect(isOn(page, 'old-website')).not.toBeChecked()
+  await expect(website.nth(4)).toHaveText('0')
+  // A phone on its side
+  await page.setViewportSize({ width: 844, height: 390 })
+  await expect(columns).toHaveCount(7)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    844,
+  )
+  // And upright: the rest is below the name.
   await page.setViewportSize({ width: 375, height: 800 })
-  await expect(columns).toHaveText([
-    'Agent',
-    'Last active',
-    'Keys and settings',
-  ])
+  await expect(columns).toHaveText(['Agent', 'On', 'Actions'])
+  await expect(row(page, 'old-website')).toContainText('Service')
+  await expect(row(page, 'nightly-backup')).toContainText('Never active')
+  await expect(row(page, 'dev-laptop')).toContainText(
+    /Last active (today|yesterday) at/,
+  )
 })
 
 test('“Manage” shows an agent’s keys and settings, and hides them again', async ({
   page,
 }) => {
   await open(page)
-  const button = page.getByRole('button', { name: 'Manage “dev-laptop”' })
+  const button = page.getByRole('button', { name: 'Manage dev-laptop' })
   await expect(button).toHaveAttribute('aria-expanded', 'false')
   await button.press('Enter')
   await expect(button).toHaveAttribute('aria-expanded', 'true')
@@ -647,22 +691,54 @@ test('“Manage” shows an agent’s keys and settings, and hides them again', 
 for (const [name, what] of [
   ['dev-laptop', 'Make a new key'],
   ['old-website', 'Turn on'],
-] as const) {
-  for (const how of ['click', 'keyboard'] as const)
-    test(`“${what}” goes to the code (${how})`, async ({ page }) => {
-      await open(page)
-      const card = await manage(page, name)
-      const summary = card.locator('summary', { hasText: what })
-      const toggle = () =>
-        how === 'click' ? summary.click() : summary.press('Enter')
-      await toggle()
-      const code = card.getByLabel('Code from your authenticator app')
-      await expect(code).toBeFocused()
-      // Closing it doesn't.
-      await toggle()
-      await expect(code).toBeHidden()
-    })
-}
+] as const)
+  test(`“${what}” goes to the code, and back to its button`, async ({
+    page,
+  }) => {
+    await open(page)
+    const opener =
+      what === 'Turn on'
+        ? isOn(page, name)
+        : page.getByRole('button', { name: `New key for ${name}` })
+    await opener.press('Space')
+    const card = agent(page, name)
+    const code = card.getByLabel('Code from your authenticator app')
+    await expect(code).toBeFocused()
+    await card.locator('summary', { hasText: what }).press('Enter')
+    await expect(code).toBeHidden()
+    await expect(opener).toBeFocused()
+  })
+
+test('the keys of an agent, on a phone with less beside them', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1100, height: 800 })
+  await open(page)
+  const card = await manage(page, 'dev-laptop')
+  const columns = card.getByRole('columnheader')
+  await expect(columns).toHaveText([
+    'Key',
+    'Last used',
+    'Made',
+    'Ends',
+    'Actions',
+  ])
+  // No form until it's asked for
+  await expect(card.locator('summary:visible')).toHaveText(['Earlier keys (2)'])
+  await page.setViewportSize({ width: 360, height: 740 })
+  await expect(columns).toHaveText(['Key', 'Actions'])
+  await expect(card.getByText('Never used')).toBeVisible()
+  // Tells a new key that nobody has seen from an older one
+  await expect(card.getByText(/^Made /)).toHaveCount(2)
+  await expect(card.getByText(/^Ends /)).toHaveCount(2)
+  for (const width of [720, 760]) {
+    await page.setViewportSize({ width, height: 400 })
+    const id = card.getByText(/^0+\d+$/).first()
+    const next = card.getByText(/^(today|yesterday) at/).first()
+    const [left, right] = [await id.boundingBox(), await next.boundingBox()]
+    expect(right!.x - (left!.x + left!.width)).toBeGreaterThanOrEqual(12)
+  }
+})
 
 test('one agent without counts among others', async ({ page }) => {
   await page.route('**/site/agents', async (route) => {
@@ -671,7 +747,7 @@ test('one agent without counts among others', async ({ page }) => {
     delete json.entries[0].changes
     await route.fulfill({ response, json })
   })
-  await page.setViewportSize({ width: 1000, height: 800 })
+  await page.setViewportSize({ width: 1100, height: 800 })
   await open(page)
   await expect(page.getByRole('row').nth(1)).toContainText('Not known')
 })
@@ -696,11 +772,13 @@ test('with many agents, what to do after adding one is in view', async ({
   // Each ends up at another height in the window.
   for (const name of ['bb', 'x-03a', 'x-17a', 'zz']) {
     await add(page, name)
-    await expect(heading(page, `“${name}”`)).toBeFocused()
-    await expect(heading(page, `“${name}”`)).toBeInViewport()
+    await expect(heading(page, name)).toBeFocused()
+    await expect(heading(page, name)).toBeInViewport()
     const card = agent(page, name)
     await expect(card.getByText('Added. Now make a key')).toBeInViewport()
-    await expect(card.getByText('Make a new key')).toBeInViewport()
+    await expect(
+      page.getByRole('button', { name: `New key for ${name}`, exact: true }),
+    ).toBeInViewport()
   }
 })
 
@@ -741,7 +819,7 @@ for (const [what, name, summary, action, address] of failures)
           }),
         ).toHaveCount(0)
       } else {
-        await page.getByRole('button', { name: `Manage “${name}”` }).click()
+        await page.getByRole('button', { name: `Manage ${name}` }).click()
         await expect(card).toHaveCount(0)
       }
       const other = page.getByLabel('Name', { exact: true })
@@ -771,23 +849,28 @@ async function foldWhileSending(page: Page, answer: (route: Route) => unknown) {
   return { card, code, release }
 }
 
-test('a form that shows again takes the focus only from its own parts', async ({
+test('a form that shows again leaves the focus where it is', async ({
   page,
 }) => {
-  for (const where of ['Turn off', 'Manage', 'Make a new key']) {
+  for (const where of ['the checkbox', 'another agent', 'its button']) {
     await open(page)
     const { card, code, release } = await foldWhileSending(page, (route) =>
       route.fallback(),
     )
     const on =
-      where === 'Manage'
-        ? page.getByRole('button', { name: 'Manage “nightly-backup”' })
-        : card.locator('summary').filter({ hasText: where })
+      where === 'the checkbox'
+        ? isOn(page, 'dev-laptop')
+        : page.getByRole('button', {
+            name:
+              where === 'its button'
+                ? 'New key for dev-laptop'
+                : 'Manage nightly-backup',
+          })
     await on.focus()
     release()
     await expect(card.getByRole('alert')).toContainText('code')
     await expect(code).toBeVisible()
-    await expect(where === 'Make a new key' ? code : on).toBeFocused()
+    await expect(on).toBeFocused()
     await page.unrouteAll({ behavior: 'ignoreErrors' })
   }
 })
@@ -802,4 +885,179 @@ test('no clear answer about a new key: the form for another stays folded', async
   release()
   await expect(card).toContainText('nobody has seen it: cancel it')
   await expect(code).toBeHidden()
+})
+
+for (const [width, height] of [
+  [1280, 900],
+  [844, 390],
+  [360, 740],
+] as const)
+  test(`the buttons of an agent, at ${width}×${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await open(page)
+    const button = (name: string) =>
+      page.getByRole('button', { name, exact: true })
+
+    // Ready to type the code
+    await button('New key for dev-laptop').click()
+    const laptop = agent(page, 'dev-laptop')
+    const code = laptop.getByLabel('Code from your authenticator app')
+    await expect(code).toBeFocused()
+    await expect(code).toBeInViewport()
+
+    // Asks first, and the key that pressed it can't confirm it too.
+    await isOn(page, 'dev-laptop').press('Space')
+    await expect(button('Turn it off')).toBeInViewport()
+    await expect(
+      laptop.locator('summary').filter({ hasText: 'Turn off' }),
+    ).toBeFocused()
+    // Nothing changed yet, and it says so.
+    await expect(isOn(page, 'dev-laptop')).toBeChecked()
+    await button('Turn it off').click()
+    await expect(laptop).toContainText('It’s off.')
+    await expect(isOn(page, 'dev-laptop')).not.toBeChecked()
+    await expect(button('New key for dev-laptop')).toHaveCount(0)
+
+    await isOn(page, 'dev-laptop').click()
+    await expect(code).toBeFocused()
+    await code.fill('123456')
+    await button('Turn it on').click()
+    await expect(laptop).toContainText('It’s on.')
+    await expect(isOn(page, 'dev-laptop')).toBeChecked()
+    await expect(button('New key for dev-laptop')).toBeVisible()
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(width)
+  })
+
+test('how keys work is folded away, except for someone with no agents', async ({
+  page,
+}) => {
+  await open(page)
+  const info = page.getByText('Give each agent its own key.')
+  await expect(row(page, 'dev-laptop')).toBeVisible()
+  await expect(info).toBeHidden()
+  await page.getByText('How keys work').click()
+  await expect(info).toBeVisible()
+  // What the person chose stays.
+  await manage(page, 'dev-laptop')
+  await expect(info).toBeVisible()
+  await open(page, 'no-agents')
+  await expect(info).toBeVisible()
+})
+
+test('the tab and the top of each page say which page it is', async ({
+  page,
+}) => {
+  for (const [address, name] of [
+    ['/', 'Awareness - Approvals'],
+    ['/?agents', 'Awareness - Agent Registration and Keys'],
+    ['/?codes', 'Awareness - Approval Codes'],
+    ['/?dashboard', 'Awareness - Dashboard'],
+  ] as const) {
+    await open(page)
+    await page.goto(address)
+    await expect(page).toHaveTitle(name)
+    const top = page.getByRole('banner')
+    await expect(top).toContainText(
+      address === '/?dashboard' ? 'Dashboard' : name,
+    )
+  }
+})
+
+test('signing in says what the page is for', async ({ page }) => {
+  for (const [address, text] of [
+    ['/', 'Some things your AI agents can’t do'],
+    ['/?agents', 'Here you add your agents'],
+    ['/?codes', 'Here you set up the codes'],
+    ['/?dashboard', 'Here you see what your agents are doing'],
+  ] as const) {
+    await page.goto('/site/fake?scenario=signed-out')
+    await page.goto(address)
+    await expect(heading(page, 'Welcome')).toBeVisible()
+    await expect(page.getByText(text)).toBeVisible()
+  }
+})
+
+test('the glyphs say what they do when pointed at', async ({ page }) => {
+  await open(page)
+  const laptop = row(page, 'dev-laptop')
+  for (const what of ['New key', 'Manage', 'Turn off'])
+    await expect(laptop.getByTitle(what, { exact: true })).toBeVisible()
+  await expect(
+    row(page, 'old-website').getByTitle('Turn on', { exact: true }),
+  ).toBeVisible()
+})
+
+test('only names that could mislead are in quotes', async ({ page }) => {
+  await open(page)
+  await expect(heading(page, 'dev-laptop')).toHaveText('dev-laptop')
+  await open(page, 'odd-agents')
+  await expect(heading(page, '<b>bold</b>')).toHaveText('“<b>bold</b>”')
+})
+
+test('a server that can’t make keys: the form that was folded says so', async ({
+  page,
+}) => {
+  await open(page)
+  const { card, code, release } = await foldWhileSending(page, (route) =>
+    route.fulfill({ status: 404, body: 'Not Found' }),
+  )
+  release()
+  await expect(
+    card.getByText('This server can’t work with codes right now.'),
+  ).toBeVisible()
+  await expect(code).toBeVisible()
+})
+
+for (const name of ['dev_mcp_synology', 'qa.home_assistant.1', 'a'.repeat(20)])
+  for (const width of [320, 360, 720, 740])
+    test(`${name} fits at ${width} pixels`, async ({ page }) => {
+      await page.route('**/site/agents', async (route) => {
+        const response = await route.fetch()
+        const json = await response.json()
+        json.entries[0].name = name
+        await route.fulfill({ response, json })
+      })
+      await page.setViewportSize({ width, height: 400 })
+      await open(page)
+      await expect(row(page, name)).toBeVisible()
+      await expect(page.getByRole('columnheader')).toHaveCount(
+        width < 720 ? 3 : 7,
+      )
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBe(width)
+    })
+
+test('an agent without keys offers to make one, in words', async ({ page }) => {
+  await open(page, 'no-agents')
+  await add(page, 'dev-website')
+  const card = agent(page, 'dev-website')
+  await expect(card).toContainText('No working keys.')
+  await press(card, 'Make a key')
+  await expect(
+    card.getByLabel('Code from your authenticator app'),
+  ).toBeFocused()
+  // While it's off, it can't have one.
+  await manage(page, 'dev-website')
+  await isOn(page, 'dev-website').click()
+  await press(card, 'Turn it off')
+  await expect(card).toContainText('It’s off.')
+  await expect(card.getByRole('button', { name: 'Make a key' })).toHaveCount(0)
+})
+
+test('a form that opens below the window comes into view', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 500 })
+  await open(page)
+  const box = isOn(page, 'dev-laptop')
+  // Below its row there's room for the form's title, which takes the focus, and no more.
+  await box.evaluate((input) => {
+    const { bottom } = input.closest('tr')!.getBoundingClientRect()
+    window.scrollBy(0, bottom + 50 - window.innerHeight)
+  })
+  await box.click()
+  await expect(
+    agent(page, 'dev-laptop').getByRole('button', { name: 'Turn it off' }),
+  ).toBeInViewport({ ratio: 1 })
 })

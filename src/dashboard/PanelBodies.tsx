@@ -13,6 +13,7 @@ import {
   type Reminder,
 } from '../api.ts'
 import { Plain } from '../DataTable.tsx'
+import { plainName } from '../plainName.ts'
 import { Quote } from '../Quote.tsx'
 import { link } from '../styles.ts'
 import type { View } from '../table.ts'
@@ -34,7 +35,9 @@ const whoText = (party: Party | null) =>
   party
     ? party.basis === 'site'
       ? 'You, on this site'
-      : quoted(party.id)
+      : plainName.test(party.id)
+        ? party.id
+        : quoted(party.id)
     : 'Not known'
 
 const Long = ({ text }: { text: string }) => (

@@ -21,18 +21,32 @@ const isntAnswering = (page: Page) =>
   page.getByText('Awareness isn’t answering.')
 /** An agent's keys and settings, which "Manage" shows below its row */
 const agent = (page: Page, name: string) =>
-  page.getByRole('region', { name: `“${name}”` })
+  page.getByRole('region', { name, exact: true })
 const row = (page: Page, name: string) =>
-  page.getByRole('row', { name: `“${name}”` })
+  page.getByRole('row', { name: new RegExp(`^${name} `) })
 /** Opens them, if they aren't yet. */
 async function manage(page: Page, name: string) {
-  const toggle = page.getByRole('button', { name: `Manage “${name}”` })
+  const toggle = page.getByRole('button', { name: `Manage ${name}` })
   if ((await toggle.getAttribute('aria-expanded')) === 'false')
     await toggle.click()
   return agent(page, name)
 }
-const unfold = (within: Locator, name: string) =>
-  within.locator('summary').filter({ hasText: name }).first().click()
+/** Opens a form with its button, or folds it with its title. */
+async function unfold(within: Locator, name: string) {
+  const title = within.locator('summary').filter({ hasText: name }).first()
+  const page = within.page()
+  const id = await within.getAttribute('aria-labelledby')
+  if (id === null || name === 'Earlier keys' || (await title.isVisible()))
+    return title.click()
+  if (name === 'Cancel key')
+    return within.getByRole('button', { name }).first().click()
+  const agentName = await page.locator(`[id="${id}"]`).innerText()
+  await (
+    name === 'Make a new key'
+      ? page.getByRole('button', { name: `New key for ${agentName}` })
+      : page.getByRole('checkbox', { name: `${agentName} is on` })
+  ).click()
+}
 
 /** Opens a page, with a server that can be taken away. */
 async function open(page: Page, path = '/', scenario = 'one') {
@@ -117,7 +131,7 @@ test('a page nobody looks at doesn’t keep asking, and coming back does', async
 
 for (const [path, title] of [
   ['/?codes', 'Your codes'],
-  ['/?agents', 'Agents and their keys'],
+  ['/?agents', 'Agent registration and keys'],
 ] as const) {
   test(`${path} goes on by itself too, and has the focus`, async ({ page }) => {
     const server = await open(page, path)
@@ -143,7 +157,7 @@ test('the list of agents goes on by itself', async ({ page }) => {
   await button(page, 'Try again').focus()
   down = false
   await passUntil(page, row(page, 'dev-laptop'))
-  await expect(heading(page, 'Agents and their keys')).toBeFocused()
+  await expect(heading(page, 'Agent registration and keys')).toBeFocused()
 })
 
 test('earlier requests go on by themselves, but not when folded away', async ({
@@ -449,10 +463,7 @@ test('the page stops trying once it has loaded', async ({ page }) => {
 
 for (const [what, edit] of [
   ['name', (page: Page) => page.getByLabel('Name', { exact: true }).fill('b')],
-  [
-    'kind',
-    (page: Page) => page.getByLabel('What it is').selectOption('script'),
-  ],
+  ['kind', (page: Page) => page.getByLabel('Type').selectOption('script')],
 ] as const) {
   test(`changing the ${what} of an agent that’s held stops it`, async ({
     page,
@@ -973,7 +984,7 @@ test('hiding an agent’s settings stops what’s held there', async ({ page }) 
   await unfold(card, 'Turn off')
   await button(card, 'Turn it off').click()
   await expect(isntAnswering(page)).toBeVisible()
-  const toggle = page.getByRole('button', { name: 'Manage “dev-laptop”' })
+  const toggle = page.getByRole('button', { name: 'Manage dev-laptop' })
   await toggle.click()
   server.down = false
   await page.clock.fastForward(16_000)
@@ -998,8 +1009,26 @@ test('a change that’s done after its settings were hidden shows them again', a
   const sent = page.waitForRequest('**/disable')
   await button(card, 'Turn it off').click()
   await sent
-  await page.getByRole('button', { name: 'Manage “dev-laptop”' }).click()
+  await page.getByRole('button', { name: 'Manage dev-laptop' }).click()
   await expect(card).toHaveCount(0)
   release()
   await expect(card.getByText('It’s off.')).toBeVisible()
+})
+
+test('“Stop waiting” in a form for an agent: the focus goes to what it says', async ({
+  page,
+}) => {
+  const server = await open(page, '/?agents')
+  const card = await manage(page, 'dev-laptop')
+  await unfold(card, 'Make a new key')
+  await codeBox(card).fill('123456')
+  server.down = true
+  await button(card, 'Make the key').click()
+  await expect(isntAnswering(page)).toBeVisible()
+  await button(card, 'Stop waiting').press('Enter')
+  await page.clock.runFor(1000)
+  await expect(
+    card.getByRole('alert').filter({ hasText: 'Nothing was sent.' }),
+  ).toBeFocused()
+  expect(server.sent).toEqual([])
 })

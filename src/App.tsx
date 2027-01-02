@@ -79,6 +79,15 @@ function unlessMissing(error: unknown) {
   throw error
 }
 
+/** Also what the tab is called */
+const siteName = () => {
+  const { search } = window.location
+  if (asksForCodes(search)) return 'Awareness - Approval Codes'
+  if (asksForAgents(search)) return 'Awareness - Agent Registration and Keys'
+  if (asksForDashboard(search)) return 'Awareness - Dashboard'
+  return 'Awareness - Approvals'
+}
+
 export function App() {
   const codes = asksForCodes(window.location.search)
   const agents = !codes && asksForAgents(window.location.search)
@@ -90,6 +99,10 @@ export function App() {
   const newest = useRef(0)
   const title = useRef<HTMLHeadingElement>(null)
   const checking = useRef(false)
+
+  useEffect(() => {
+    document.title = siteName()
+  }, [])
 
   const reload = useCallback(async () => {
     const mine = ++newest.current
@@ -238,7 +251,7 @@ export function App() {
           </h1>
           <p className="mt-2">
             {page.at === 'signed-out'
-              ? 'Some things your AI agents can’t do without a yes from you. Sign in to go on.'
+              ? `${agents ? 'Here you add your agents, and make the keys they connect with.' : codes ? 'Here you set up the codes you approve things with.' : dashboard ? 'Here you see what your agents are doing, and what needs you.' : 'Some things your AI agents can’t do without a yes from you.'} Sign in to go on.`
               : page.at === 'signed-out-later' && page.lost === 'answer'
                 ? 'Your last answer didn’t go through. Sign in again to give it.'
                 : page.at === 'signed-out-later' && page.lost === 'change'
@@ -388,7 +401,7 @@ export function App() {
         {me.agents && (
           <p className="mt-3">
             <a href="/?agents" className={link}>
-              Agents and their keys
+              Agent registration and keys
             </a>
           </p>
         )}
@@ -423,14 +436,14 @@ function Frame({
   children: ReactNode
 }) {
   return (
-    <div className={`mx-auto px-4 py-6 ${wide ? 'max-w-4xl' : 'max-w-2xl'}`}>
+    <div className={`mx-auto px-4 py-6 ${wide ? 'max-w-6xl' : 'max-w-2xl'}`}>
       <header className="mb-8 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 print:hidden">
         <a href="/" className="inline-flex items-center gap-3">
           <picture>
             <source srcSet={markDark} media="(prefers-color-scheme: dark)" />
-            <img src={markLight} alt="" className="w-16" />
+            <img src={markLight} alt="" className="w-16 shrink-0" />
           </picture>
-          <span className="text-xl font-medium">Awareness Approvals</span>
+          <span className="text-xl font-medium">{siteName()}</span>
         </a>
         {me && (
           <div className="flex min-w-0 grow items-center justify-between gap-4 text-sm text-quiet sm:grow-0">
@@ -453,9 +466,8 @@ function Frame({
       {me && (
         <footer className="mt-6 text-sm text-quiet print:hidden">
           <p id="this-site-only">
-            “Sign out” signs you out of this site only. On a shared computer,
-            also sign out of the account you signed in with, or the next person
-            may get straight back in.
+            “Sign out” is for this site only. On a shared computer, also sign
+            out of the account you signed in with.
           </p>
         </footer>
       )}

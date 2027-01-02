@@ -14,6 +14,7 @@ type Props = {
   invalid: boolean
   /** The id of the text that says what's wrong */
   problemId: string
+  hintBelow?: boolean
 }
 
 /** Where a code is typed. */
@@ -27,15 +28,19 @@ export function CodeField({
   label = 'Code from your authenticator app',
   invalid,
   problemId,
+  hintBelow = false,
 }: Props) {
+  const hint = (
+    <p id={`${id}-hint`} className="text-sm text-quiet">
+      Type it only here, never in a chat with an agent.
+    </p>
+  )
   return (
-    <>
+    <div>
       <label htmlFor={id} className="block font-medium">
         {backup ? 'Backup code' : label}
       </label>
-      <p id={`${id}-hint`} className="text-sm text-quiet">
-        Type it only here, never in a chat with an agent.
-      </p>
+      {!hintBelow && hint}
       <input
         id={id}
         ref={input}
@@ -51,6 +56,7 @@ export function CodeField({
         aria-describedby={`${id}-hint ${problemId}`}
         className="mt-1 block w-full max-w-60 rounded-xl border border-quiet bg-page px-3 py-2 font-mono text-lg"
       />
+      {hintBelow && hint}
       {onBackup && (
         <button
           type="button"
@@ -64,6 +70,6 @@ export function CodeField({
           {backup ? 'Use a code from the app' : 'Use a backup code'}
         </button>
       )}
-    </>
+    </div>
   )
 }
