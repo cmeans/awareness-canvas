@@ -262,9 +262,10 @@ export function Codes({ me, onMe, onSignedOut, onCheck }: Props) {
       <>
         {heading('Set up codes')}
         <p className="mt-2">
-          When something needs your approval, you’ll type a six-digit code from
-          an authenticator app. Your AI agents don’t have that app, so they
-          can’t approve things for you.
+          When something needs your approval
+          {me.agents && ', or an agent needs a key'}, you’ll type a six-digit
+          code from an authenticator app. Your AI agents don’t have that app, so
+          they can’t {me.agents ? 'do either' : 'approve things'} for you.
         </p>
         <h2 className="mt-5 font-semibold">What you need</h2>
         <p className="mt-1">Any authenticator app will do, like:</p>
@@ -311,7 +312,8 @@ export function Codes({ me, onMe, onSignedOut, onCheck }: Props) {
     <>
       {heading('Your codes')}
       <p className="mt-2">
-        You approve with codes from your authenticator app.
+        You approve things{me.agents && ', and make keys for agents,'} with
+        codes from your authenticator app.
       </p>
       {me.lockedUntil !== null && (
         <p role="alert" className={`${card(true)} mt-4`}>

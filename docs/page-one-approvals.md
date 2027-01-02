@@ -19,7 +19,7 @@ This page is the first piece of awareness-canvas.
 ## What you see
 
 ```
-  Awareness Approvals                         Chris  ⚙
+  Awareness - Approvals                       Chris  ⚙
 
   1 thing needs your approval
 

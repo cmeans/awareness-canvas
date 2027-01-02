@@ -23,11 +23,12 @@ import {
   turnOff,
   turnOn,
 } from './api.ts'
+import { AgentName } from './AgentName.tsx'
 import { CodeForm } from './CodeForm.tsx'
 import { CopyButton } from './CopyButton.tsx'
 import { Folded } from './Folded.ts'
 import { mayTakeFocus } from './focus.ts'
-import { Quote } from './Quote.tsx'
+import { plainName } from './plainName.ts'
 import { button, card, link, mainButton } from './styles.ts'
 import { type Hold, notYourTurn, useHold } from './useHold.tsx'
 import { useKeepTrying } from './waiting.ts'
@@ -130,8 +131,12 @@ export function Agents({ me, onMe, onSignedOut }: Props) {
     return () => window.removeEventListener('pagehide', leave)
   }, [])
 
-  const heading = (text: ReactNode) => (
-    <h1 ref={title} tabIndex={-1} className="text-2xl font-semibold">
+  const heading = (text: ReactNode, hidden = false) => (
+    <h1
+      ref={title}
+      tabIndex={-1}
+      className={hidden ? 'sr-only' : 'text-2xl font-semibold'}
+    >
       {text}
     </h1>
   )
@@ -139,10 +144,11 @@ export function Agents({ me, onMe, onSignedOut }: Props) {
   if (!me.agents) {
     return (
       <>
-        {heading('Agents and their keys')}
+        {/* The top of the page shows it already. */}
+        {heading('Agent registration and keys', true)}
         <p className="mt-2">
-          This server can’t show them here yet. Ask whoever runs it to update
-          it.
+          This server can’t show your agents here yet. Ask whoever runs it to
+          update it.
         </p>
         <Back />
       </>
@@ -155,7 +161,7 @@ export function Agents({ me, onMe, onSignedOut }: Props) {
       <div className="max-w-2xl">
         {heading(
           <>
-            The new key for <Quote text={made.agent} />
+            The new key for <AgentName name={made.agent} />
           </>,
         )}
         <p className="mt-2 font-semibold">
@@ -236,23 +242,13 @@ export function Agents({ me, onMe, onSignedOut }: Props) {
 
   return (
     <>
-      {heading('Agents and their keys')}
-      <p className="mt-2 max-w-2xl">
-        <b>Give each agent its own key.</b> Awareness then knows which one did
-        what, and you can stop one without stopping the others. If you run
-        several Claude Code agents, add each one here, for example dev-website
-        and qa-website.
-      </p>
-      <p className="mt-2 max-w-2xl">
-        An app can also connect without a key, by signing in as you. Awareness
-        then sees only the app: agents that share it look like one.
-      </p>
-      {typeof list !== 'string' && list.address !== null && (
-        <>
-          <p className="mt-2">They all connect to this address:</p>
-          <Address address={list.address} />
-        </>
-      )}
+      {/* The top of the page shows it already. */}
+      {heading('Agent registration and keys', true)}
+      <About
+        address={typeof list === 'string' ? null : list.address}
+        // Someone new here needs it.
+        isNew={typeof list !== 'string' && list.agents.length === 0}
+      />
       {me.lockedUntil !== null && (
         <p role="alert" className={`${card(true)} mt-4`}>
           There were five wrong codes in a row, so codes don’t work until{' '}
@@ -307,19 +303,27 @@ export function Agents({ me, onMe, onSignedOut }: Props) {
                   <th scope="col" className={cell}>
                     Agent
                   </th>
+                  <th scope="col" className={midCell}>
+                    Type
+                  </th>
                   <th scope="col" className={cell}>
+                    On
+                  </th>
+                  <th scope="col" className={midCell}>
                     Last active
                   </th>
                   {counted && (
-                    <th scope="col" className={wideCell}>
-                      Entries, last 30 days
+                    <th scope="col" className={midCell}>
+                      Entries, last 30 days:
+                      <br />
+                      new / changed / deleted
                     </th>
                   )}
-                  <th scope="col" className={wideCell}>
+                  <th scope="col" className={midCell}>
                     Working keys
                   </th>
                   <th scope="col" className={cell}>
-                    <span className="sr-only">Keys and settings</span>
+                    <span className="sr-only">Actions</span>
                   </th>
                 </tr>
               </thead>
@@ -357,9 +361,36 @@ export function Agents({ me, onMe, onSignedOut }: Props) {
   )
 }
 
+/** What doesn't change, folded away for those who know it */
+function About({ address, isNew }: { address: string | null; isNew: boolean }) {
+  return (
+    // React sets it only when it changes, so what the person does stays.
+    <details className="mt-2 max-w-2xl" open={isNew}>
+      <summary className={`${link} py-1`}>
+        How keys work{address !== null && ', and where to connect'}
+      </summary>
+      <p className="mt-2">
+        <b>Give each agent its own key.</b> Awareness then knows which one did
+        what, and you can stop one without stopping the others. If you run
+        several Claude Code agents, add each one here, for example dev-website
+        and qa-website.
+      </p>
+      <p className="mt-2">
+        An app can also connect without a key, by signing in as you. Awareness
+        then sees only the app: agents that share it look like one.
+      </p>
+      {address !== null && (
+        <>
+          <p className="mt-2">They all connect to this address:</p>
+          <Address address={address} />
+        </>
+      )}
+    </details>
+  )
+}
+
 // These go into commands as they are, so nothing a shell could read as more than that
 const plainAddress = /^https?:\/\/[\w.:/-]+$/
-const plainName = /^[a-z0-9][a-z0-9._-]{0,63}$/
 const guide =
   'https://github.com/cmeans/mcp-awareness/blob/main/docs/auth-setup.md#mcp-awareness-key'
 
@@ -445,8 +476,12 @@ function Back() {
 }
 
 const cell = 'px-3 py-3 first:pl-4 last:pr-4 sm:first:pl-5 sm:last:pr-5'
-/** Left out on a phone: it's with the keys and settings too. */
-const wideCell = `${cell} max-sm:hidden`
+/** Left out where it's too narrow, as on a phone held upright: it's below the name there, or with the keys and settings. */
+const midCell = `${cell} max-[45rem]:hidden`
+/** Left out where it's too narrow: it's below the key there. */
+const keyCell = 'pr-4 font-medium max-[45rem]:hidden [td]:font-normal'
+const iconButton =
+  'grid size-11 shrink-0 cursor-pointer place-items-center rounded-xl text-accent hover:bg-page aria-expanded:bg-page'
 
 type RowProps = {
   agent: Agent
@@ -497,6 +532,7 @@ function AgentRow({
   const codeForm = {
     ...shared,
     backupWorks: true,
+    inline: true,
     onMe: (changes: Partial<Me>) => {
       onMe(changes)
       // The form goes away, so this takes the focus.
@@ -525,7 +561,22 @@ function AgentRow({
     }
   }
 
+  /** Shows one of the forms below, ready to use. */
+  const start = (name: string) => {
+    // Right away: a phone shows its keyboard only during the tap itself.
+    flushSync(() => onOpen(true))
+    const details = document.getElementById(formId(name))
+    if (!(details instanceof HTMLDetailsElement)) return
+    details.open = true
+    // Never the button that does it, or a key held down would press that too.
+    const field = details.querySelector('input')
+    const on = field ?? details.querySelector('summary')
+    on?.focus()
+    details.scrollIntoView({ block: 'nearest' })
+  }
+
   const off = agent.disabled !== null
+  const kind = kinds[agent.kind] ?? 'Agent'
   const last = lastActive(agent)
   const works = (key: Key) => key.state === 'working'
   const working = agent.keys.filter(works)
@@ -545,50 +596,94 @@ function AgentRow({
       </p>
     )
 
+  const toggle = off ? 'Turn on' : 'Turn off'
+
   return (
     <tbody>
-      <tr className="align-top *:border-t *:border-line">
-        <th scope="row" className={`${cell} font-normal`}>
+      <tr className="align-middle *:border-t *:border-line">
+        <th scope="row" className={`${cell} font-normal max-sm:w-full`}>
           <h3
             id={`${id}-name`}
             ref={title}
             tabIndex={-1}
             className="font-semibold"
           >
-            <Quote text={agent.name} />
+            <AgentName name={agent.name} />
           </h3>
-          <p className="text-sm text-quiet">{kinds[agent.kind] ?? 'Agent'}</p>
-          {off && <p className="text-sm font-semibold">Turned off</p>}
+          <div className="text-sm text-quiet min-[45rem]:hidden">
+            <p>{kind}</p>
+            <p>{last === undefined ? 'Never active' : when(last)}</p>
+          </div>
         </th>
-        <td className={cell}>{last === undefined ? 'Never' : when(last)}</td>
+        <td className={`${midCell} whitespace-nowrap`}>{kind}</td>
+        <td className={`${cell} py-1`}>
+          {/* It shows how things are: they change only once the form below is sent. */}
+          <label
+            title={toggle}
+            className="-ml-3 grid size-11 cursor-pointer place-items-center"
+          >
+            <span className="sr-only">
+              <AgentName name={agent.name} /> is on
+            </span>
+            <input
+              id={`${formId(off ? 'on' : 'off')}-opener`}
+              type="checkbox"
+              checked={!off}
+              onChange={() => start(off ? 'on' : 'off')}
+              className="size-5 cursor-pointer accent-accent"
+            />
+          </label>
+        </td>
+        <td className={midCell}>{last === undefined ? 'Never' : when(last)}</td>
         {counted && (
-          <td className={wideCell}>
-            {agent.changes ? inWords(agent.changes) : 'Not known'}
+          <td className={midCell}>
+            {agent.changes
+              ? `${agent.changes.added} / ${agent.changes.changed} / ${agent.changes.deleted}`
+              : 'Not known'}
           </td>
         )}
-        <td className={wideCell}>
-          {off ? 'None while it’s off' : working.length || 'None'}
-        </td>
-        <td className={`${cell} text-right`}>
-          <button
-            type="button"
-            aria-expanded={open}
-            aria-controls={`${id}-more`}
-            className={`${link} -my-2.5 min-h-11 whitespace-nowrap`}
-            onClick={() => onOpen(!open)}
-          >
-            Manage{' '}
-            <span className="sr-only">
-              <Quote text={agent.name} />
-            </span>
-            <span aria-hidden="true" className="inline-block no-underline">
-              {open ? '▴' : '▾'}
-            </span>
-          </button>
+        <td className={midCell}>{off ? 0 : working.length}</td>
+        <td className={`${cell} py-1`}>
+          <div className="flex justify-end">
+            {!off && (
+              <button
+                id={`${formId('make')}-opener`}
+                type="button"
+                title="New key"
+                className={iconButton}
+                onClick={() => start('make')}
+              >
+                <Icon>
+                  <circle cx="7.5" cy="15.5" r="4.5" />
+                  <path d="m10.7 12.3 8.8-8.8M15 8l3.5 3.5" />
+                </Icon>
+                <span className="sr-only">
+                  New key for <AgentName name={agent.name} />
+                </span>
+              </button>
+            )}
+            <button
+              type="button"
+              title="Manage"
+              aria-expanded={open}
+              aria-controls={`${id}-more`}
+              className={iconButton}
+              onClick={() => onOpen(!open)}
+            >
+              <Icon>
+                <path d="M3 7h9M18 7h3M3 17h3M12 17h9" />
+                <circle cx="15" cy="7" r="3" />
+                <circle cx="9" cy="17" r="3" />
+              </Icon>
+              <span className="sr-only">
+                Manage <AgentName name={agent.name} />
+              </span>
+            </button>
+          </div>
         </td>
       </tr>
       <tr id={`${id}-more`} hidden={!open}>
-        <td colSpan={counted ? 5 : 4} className="px-4 pb-5 sm:px-5">
+        <td colSpan={counted ? 7 : 6} className="px-4 pb-5 sm:px-5">
           <Folded value={!open}>
             <section
               ref={section}
@@ -608,73 +703,17 @@ function AgentRow({
                     .{' '}
                   </>
                 )}
-                <Activity agent={agent} />
+                {/* The table has it where there's room. */}
+                {agent.changes && (
+                  <span className="min-[45rem]:hidden">
+                    Entries in the last 30 days: {inWords(agent.changes)}.
+                  </span>
+                )}
               </p>
 
-              <h4 className="mt-4 font-semibold">Keys</h4>
-              {working.length === 0 && <p className="mt-1">No working keys.</p>}
-              <ul className="divide-y divide-line">
-                {working.map((key) => (
-                  <li key={key.id} className="py-3">
-                    <p>
-                      <span className="font-mono text-[0.9em]">{key.id}</span>:{' '}
-                      {key.lastUsed === null
-                        ? 'never used'
-                        : `last used ${when(key.lastUsed)}`}
-                    </p>
-                    <p className="text-sm text-quiet">
-                      Made {when(key.created)}. Ends {when(key.expires)}.
-                    </p>
-                    <details id={formId(key.id)}>
-                      <summary className={`${link} py-1`}>
-                        Cancel key <span className="sr-only">{key.id}</span>
-                      </summary>
-                      <p className="mt-1">
-                        Whatever uses it stops working at once. This can’t be
-                        undone.
-                      </p>
-                      <Action
-                        shared={shared}
-                        action="Cancel this key"
-                        destructive
-                        onRun={() =>
-                          shown(key.id, async () => {
-                            const after = await cancelKey(key.id)
-                            onChange((now) => ({
-                              ...now,
-                              keys: now.keys.map((one) =>
-                                one.id === after.id ? after : one,
-                              ),
-                            }))
-                            onNews('The key is canceled.')
-                          })
-                        }
-                      />
-                    </details>
-                  </li>
-                ))}
-              </ul>
-              {earlier.length > 0 && (
-                <details className="mt-1">
-                  <summary className="cursor-pointer py-1 font-medium">
-                    Earlier keys ({earlier.length})
-                  </summary>
-                  <ul className="space-y-1 text-sm text-quiet">
-                    {earlier.map((key) => (
-                      <li key={key.id}>
-                        <span className="font-mono">{key.id}</span>:{' '}
-                        {key.state === 'canceled'
-                          ? `canceled${key.canceled ? ` ${when(key.canceled)}` : ''}`
-                          : `ended ${when(key.expires)}`}
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              )}
-
-              <div className="mt-3 border-t border-line pt-3">
+              <div>
                 {off ? (
-                  <CodeDetails key="on" id={formId('on')} summary="Turn on">
+                  <Form key="on" id={formId('on')} title="Turn on">
                     {withCode(
                       <>
                         <p className="mt-1 mb-3">
@@ -695,14 +734,10 @@ function AgentRow({
                         />
                       </>,
                     )}
-                  </CodeDetails>
+                  </Form>
                 ) : (
                   <>
-                    <CodeDetails
-                      key="make"
-                      id={formId('make')}
-                      summary="Make a new key"
-                    >
+                    <Form key="make" id={formId('make')} title="Make a new key">
                       {withCode(
                         <CodeForm
                           {...codeForm}
@@ -736,7 +771,7 @@ function AgentRow({
                         >
                           <label
                             htmlFor={`${id}-days`}
-                            className="mt-2 block font-medium"
+                            className="block font-medium"
                           >
                             How long it works
                           </label>
@@ -746,7 +781,7 @@ function AgentRow({
                             onChange={(event) =>
                               setDays(Number(event.target.value))
                             }
-                            className={`${field} mb-4`}
+                            className={`${field} max-sm:mb-4`}
                           >
                             <option value={30}>30 days</option>
                             <option value={90}>90 days</option>
@@ -754,28 +789,152 @@ function AgentRow({
                           </select>
                         </CodeForm>,
                       )}
-                    </CodeDetails>
-                    <details key="off" id={formId('off')}>
-                      <summary className={`${link} py-1`}>Turn off</summary>
-                      <p className="mt-1">
-                        All its keys stop working at once. You can turn it on
-                        again with a code.
-                      </p>
-                      <Action
-                        shared={shared}
-                        action="Turn it off"
-                        onRun={() =>
-                          shown('off', async () => {
-                            const after = await turnOff(agent.id)
-                            onChange(() => after)
-                            onNews('It’s off.')
-                          })
-                        }
-                      />
-                    </details>
+                    </Form>
+                    <Form key="off" id={formId('off')} title="Turn off">
+                      <div className="sm:flex sm:flex-wrap sm:items-center sm:gap-x-4">
+                        <p className="mt-1">
+                          All its keys stop working at once. You can turn it on
+                          again with a code.
+                        </p>
+                        <Action
+                          shared={shared}
+                          action="Turn it off"
+                          onRun={() =>
+                            shown('off', async () => {
+                              const after = await turnOff(agent.id)
+                              onChange(() => after)
+                              onNews('It’s off.')
+                            })
+                          }
+                        />
+                      </div>
+                    </Form>
                   </>
                 )}
               </div>
+              {working.length === 0 && (
+                <p>
+                  No working keys.{' '}
+                  {!off && (
+                    <button
+                      type="button"
+                      className={link}
+                      onClick={() => start('make')}
+                    >
+                      Make a key
+                    </button>
+                  )}
+                </p>
+              )}
+              {working.length > 0 && (
+                <table className="w-full text-left">
+                  <caption className="sr-only">Keys</caption>
+                  <thead className="text-sm text-quiet">
+                    <tr>
+                      <th scope="col" className="font-medium">
+                        Key
+                      </th>
+                      <th scope="col" className={keyCell}>
+                        Last used
+                      </th>
+                      <th scope="col" className={keyCell}>
+                        Made
+                      </th>
+                      <th scope="col" className={keyCell}>
+                        Ends
+                      </th>
+                      <th scope="col">
+                        <span className="sr-only">Actions</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  {working.map((key) => (
+                    <tbody key={key.id}>
+                      <tr className="*:border-t *:border-line">
+                        <td>
+                          <span className="font-mono text-[0.9em]">
+                            {key.id}
+                          </span>
+                          <div className="text-sm text-quiet min-[45rem]:hidden">
+                            <p>
+                              {key.lastUsed === null
+                                ? 'Never used'
+                                : `Last used ${when(key.lastUsed)}`}
+                            </p>
+                            <p>Ends {when(key.expires)}</p>
+                          </div>
+                        </td>
+                        <td className={keyCell}>
+                          {key.lastUsed === null ? 'Never' : when(key.lastUsed)}
+                        </td>
+                        <td className={keyCell}>{when(key.created)}</td>
+                        <td className={keyCell}>{when(key.expires)}</td>
+                        <td>
+                          <button
+                            id={`${formId(key.id)}-opener`}
+                            type="button"
+                            title="Cancel key"
+                            aria-label={`Cancel key ${key.id}`}
+                            className={`${iconButton} ml-auto`}
+                            onClick={() => start(key.id)}
+                          >
+                            <Icon>
+                              <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" />
+                            </Icon>
+                          </button>
+                        </td>
+                      </tr>
+                      <tr>
+                        {/* oxlint-disable-next-line jsx-a11y/control-has-associated-label -- a cell with a form in it, not a control */}
+                        <td colSpan={5}>
+                          <Form id={formId(key.id)} title="Cancel key">
+                            <div className="sm:flex sm:flex-wrap sm:items-center sm:gap-x-4">
+                              <p>
+                                Whatever uses it stops working at once. This
+                                can’t be undone.
+                              </p>
+                              <Action
+                                shared={shared}
+                                action="Cancel this key"
+                                destructive
+                                onRun={() =>
+                                  shown(key.id, async () => {
+                                    const after = await cancelKey(key.id)
+                                    onChange((now) => ({
+                                      ...now,
+                                      keys: now.keys.map((one) =>
+                                        one.id === after.id ? after : one,
+                                      ),
+                                    }))
+                                    onNews('The key is canceled.')
+                                  })
+                                }
+                              />
+                            </div>
+                          </Form>
+                        </td>
+                      </tr>
+                    </tbody>
+                  ))}
+                </table>
+              )}
+              {earlier.length > 0 && (
+                <details className="mt-1">
+                  <summary className="cursor-pointer py-1 font-medium">
+                    Earlier keys ({earlier.length})
+                  </summary>
+                  <ul className="space-y-1 text-sm text-quiet">
+                    {earlier.map((key) => (
+                      <li key={key.id}>
+                        <span className="font-mono">{key.id}</span>:{' '}
+                        {key.state === 'canceled'
+                          ? `canceled${key.canceled ? ` ${when(key.canceled)}` : ''}`
+                          : `ended ${when(key.expires)}`}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
             </section>
           </Folded>
         </td>
@@ -787,30 +946,30 @@ function AgentRow({
 const field =
   'mt-1 block w-full max-w-60 rounded-xl border border-quiet bg-page px-3 py-2'
 
-/** Something that takes a code. Opening it puts the keyboard in the field for the code. */
-function CodeDetails({
+/** What a button in a table opens. Its title closes it. */
+function Form({
   id,
-  summary,
+  title,
   children,
 }: {
+  /** The button's is this with "-opener" */
   id: string
-  summary: string
+  title: string
   children: ReactNode
 }) {
   return (
-    <details id={id}>
+    <details id={id} className="pb-4 not-open:hidden">
       <summary
         className={`${link} py-1`}
         onClick={(event) => {
-          const details = event.currentTarget.parentElement
-          if (!(details instanceof HTMLDetailsElement)) return
-          // Opened here and now: a phone shows its keyboard only during the tap itself.
           event.preventDefault()
-          details.open = !details.open
-          if (details.open) details.querySelector('input')?.focus()
+          const details = event.currentTarget.parentElement
+          if (details instanceof HTMLDetailsElement) details.open = false
+          // It's out of sight now, and the focus must not go with it.
+          document.getElementById(`${id}-opener`)?.focus()
         }}
       >
-        {summary}
+        {title}
       </summary>
       {children}
     </details>
@@ -824,21 +983,20 @@ const lastActive = (agent: Agent) =>
 
 const inWords = ({ added, changed, deleted }: NonNullable<Agent['changes']>) =>
   added + changed + deleted === 0
-    ? 'None'
-    : `${added} added, ${changed} changed, ${deleted} deleted`
+    ? 'none'
+    : `${added} new, ${changed} changed, ${deleted} deleted`
 
-function Activity({ agent }: { agent: Agent }) {
-  const last = lastActive(agent)
-  if (last === undefined) return 'Never used.'
-  const { changes } = agent
+function Icon({ children }: { children: ReactNode }) {
   return (
-    <>
-      Last active {when(last)}.
-      {changes &&
-        (changes.added + changes.changed + changes.deleted === 0
-          ? ' It changed nothing in the last 30 days.'
-          : ` Entries in the last 30 days: ${inWords(changes)}.`)}
-    </>
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      className="size-5 fill-none stroke-current stroke-2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {children}
+    </svg>
   )
 }
 
@@ -947,8 +1105,7 @@ function AddAgent({
         }}
       >
         <p id={`${id}-hint`} className="text-sm text-quiet">
-          For example dev-website: lowercase letters, digits, dots, hyphens and
-          underscores. You can’t change it later, or delete the agent.
+          Like dev-website. You can’t rename or delete it later.
         </p>
         <div className="mt-3 flex flex-wrap items-end gap-x-4 gap-y-3">
           <div className="w-full max-w-60">
@@ -975,7 +1132,7 @@ function AddAgent({
           </div>
           <div>
             <label htmlFor={`${id}-kind`} className="block font-medium">
-              What it is
+              Type
             </label>
             <select
               id={`${id}-kind`}
@@ -984,7 +1141,7 @@ function AddAgent({
                 hold.stop()
                 setKind(event.target.value)
               }}
-              className={field}
+              className={`${field} min-h-[2.625rem]`}
             >
               <option value="ai-agent">AI agent</option>
               <option value="script">Script</option>

@@ -47,7 +47,7 @@ test('loads everything from its own address, under the strict policy', async ({
 })
 
 for (const [address, name] of [
-  ['/?agents', 'Agents and their keys'],
+  ['/?agents', 'Agent registration and keys'],
   ['/?codes', /codes/i],
 ] as const)
   test(`${address} doesn’t wait for the approvals`, async ({ page }) => {

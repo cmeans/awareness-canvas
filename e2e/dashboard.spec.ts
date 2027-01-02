@@ -77,7 +77,8 @@ const states: Record<string, (page: Page) => Promise<void>> = {
     await expect(panel(page, 'Alerts')).toContainText('<img src=x')
     await expect(panel(page, 'Alerts')).not.toContainText('\u202E')
     // The server's own mark means the person, and a name doesn't.
-    await expect(panel(page, 'Agent activity')).toContainText('“site”')
+    await expect(panel(page, 'Agent activity')).toContainText('site')
+    await expect(panel(page, 'Agent activity')).not.toContainText('You, on')
     await expect(
       page.getByRole('link', { name: 'Approve', exact: true }),
     ).toHaveCount(0)
@@ -86,7 +87,7 @@ const states: Record<string, (page: Page) => Promise<void>> = {
       panel(page, 'Agent activity')
         .getByRole('combobox', { name: 'Who', exact: true })
         .getByRole('option'),
-    ).toHaveText(['All', '“site”'])
+    ).toHaveText(['All', 'site'])
     await expect(
       panel(page, 'Alerts')
         .getByRole('combobox', { name: 'From', exact: true })

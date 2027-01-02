@@ -520,3 +520,30 @@ test('printing leaves only the codes and what they’re for', async ({
   await expect(page.getByText('shown only this once')).toBeHidden()
   await expect(page.getByRole('banner')).toBeHidden()
 })
+
+for (const agents of [true, false])
+  test(`says what codes are for, ${agents ? 'with' : 'without'} keys for agents`, async ({
+    page,
+  }) => {
+    await page.route('**/site/me', async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({
+        response,
+        json: { ...(await response.json()), agents },
+      })
+    })
+    await page.goto('/site/fake?scenario=one')
+    await page.goto('/?codes')
+    await expect(page.getByText(/^You approve things/)).toHaveText(
+      agents
+        ? 'You approve things, and make keys for agents, with codes from your authenticator app.'
+        : 'You approve things with codes from your authenticator app.',
+    )
+    await page.goto('/site/fake?scenario=no-codes')
+    await page.goto('/?codes')
+    await expect(page.getByText(/^When something needs/)).toContainText(
+      agents
+        ? 'approval, or an agent needs a key, you’ll type'
+        : 'approval, you’ll type',
+    )
+  })

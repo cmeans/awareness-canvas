@@ -22,6 +22,8 @@ export type FormProps = {
   /** What to say when it's not known whether it happened, or what to do then */
   unsure?: string
   onUnsure?: () => void | Promise<void>
+  /** In one line, where there's room */
+  inline?: boolean
   /** More to fill in, above the code */
   children?: ReactNode
 }
@@ -40,6 +42,7 @@ export function CodeForm({
   onSubmit,
   unsure,
   onUnsure,
+  inline = false,
   children,
 }: FormProps) {
   const id = useId()
@@ -168,12 +171,15 @@ export function CodeForm({
     <form
       ref={form}
       noValidate
+      className={
+        inline ? 'sm:flex sm:flex-wrap sm:items-start sm:gap-x-4' : undefined
+      }
       onSubmit={(event) => {
         event.preventDefault()
         void submit()
       }}
     >
-      {children}
+      {children && <div>{children}</div>}
       {needsCode && (
         <CodeField
           id={`${id}-code`}
@@ -185,20 +191,24 @@ export function CodeForm({
           label={label}
           invalid={problem?.withCode === true}
           problemId={`${id}-problem`}
+          hintBelow={inline}
         />
       )}
-      <p
-        id={`${id}-problem`}
-        role="alert"
-        tabIndex={-1}
-        className="font-medium text-critical not-empty:mt-2"
-      >
-        {problem?.text}
-      </p>
-      {hold.notice}
+      {/* One after the other: the focus goes from the notice to the text above it. */}
+      <div className={inline ? 'sm:order-1 sm:basis-full' : undefined}>
+        <p
+          id={`${id}-problem`}
+          role="alert"
+          tabIndex={-1}
+          className="font-medium text-critical not-empty:mt-2"
+        >
+          {problem?.text}
+        </p>
+        {hold.notice}
+      </div>
       <button
         type="submit"
-        className={`${mainButton()} ${needsCode || hold.notice ? 'mt-4' : 'not-first:mt-2'}`}
+        className={`${mainButton()} ${needsCode || hold.notice ? 'mt-4' : 'not-first:mt-2'} ${inline ? 'sm:mt-7' : ''}`}
         aria-disabled={busy}
       >
         {mine ? 'One moment…' : action}

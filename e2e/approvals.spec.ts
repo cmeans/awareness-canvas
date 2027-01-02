@@ -134,8 +134,8 @@ for (const [name, reach] of Object.entries(states)) {
 
 test('says where you are, and what’s expected of you', async ({ page }) => {
   await open(page, 'one')
-  await expect(page).toHaveTitle('Awareness Approvals')
-  await expect(page.getByRole('banner')).toContainText('Awareness Approvals')
+  await expect(page).toHaveTitle('Awareness - Approvals')
+  await expect(page.getByRole('banner')).toContainText('Awareness - Approvals')
   const upToYou = 'without you. It’s up to you.'
   await expect(page.getByText(`can’t do this ${upToYou}`)).toBeVisible()
   await expect(page.getByText('all caught up')).toHaveCount(0)
@@ -350,9 +350,7 @@ for (const path of ['/', '/?codes']) {
     const top = page.getByRole('banner')
     await expect(top).toContainText('Signed in as “Chris”')
     const signOut = top.getByRole('button', { name: 'Sign out' })
-    await expect(signOut).toHaveAccessibleDescription(
-      /signs you out of this site only/,
-    )
+    await expect(signOut).toHaveAccessibleDescription(/is for this site only/)
     await signOut.press('Enter')
     await expect(heading(page, 'Welcome')).toBeVisible()
     await expect(page.getByText('Signed in as')).toHaveCount(0)
@@ -453,7 +451,7 @@ test('an agent named "site" isn’t mistaken for the person', async ({
   page,
 }) => {
   await open(page, 'names')
-  await expect(page.getByText('“site”')).toBeVisible()
+  await expect(page.getByText('site', { exact: true })).toBeVisible()
   await expect(page.getByText('You, on this site')).toHaveCount(0)
 })
 
@@ -769,4 +767,10 @@ test('answering all on the page doesn’t hide that more are waiting', async ({
   await button(page, 'Show them').click()
   await expect(heading(page, 'Nothing needs your approval')).toBeVisible()
   await expect(page.getByText('all caught up')).toBeVisible()
+})
+
+test('an agent’s plain name has no quotes', async ({ page }) => {
+  await open(page, 'one')
+  await expect(page.getByText('dev-laptop', { exact: true })).toBeVisible()
+  await expect(page.getByText('“dev-laptop”')).toHaveCount(0)
 })
